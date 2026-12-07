@@ -7,30 +7,91 @@
   ],
   "ai-llm": [
     "muapi-models",
-    "writing-for-agents"
+    "writing-for-agents",
+    "rag-patterns",
+    "rag-quality",
+    "document-ingestion-and-ocr",
+    "evals-and-testing",
+    "judge-calibration",
+    "prompt-compilation-and-post-training",
+    "agent-frameworks",
+    "agent-production",
+    "agent-harness-safety",
+    "deterministic-agent-harness",
+    "mcp-code-mode",
+    "agent-harness-audit",
+    "harness-prompt",
+    "product-ai-architecture",
+    "otel-genai-tracing",
+    "token-economics-and-caching",
+    "air-gapped-deployment",
+    "memory-vs-rag-research"
   ],
   "security": [
-    "security-audit"
+    "security-audit",
+    "agent-harness-safety",
+    "vibecode-security",
+    "launch-security-checklist"
   ],
   "uiux": [
     "motionmaxxing",
     "prototype"
   ],
   "backend": [
-    "codebase-design"
+    "codebase-design",
+    "agent-production",
+    "deterministic-agent-harness",
+    "product-ai-architecture",
+    "database-design",
+    "system-design-fundamentals",
+    "data-pipelines"
   ],
   "docs": [
     "domain-modeling",
-    "writing-for-agents"
+    "writing-for-agents",
+    "ship-and-signal"
   ],
   "devops": [
     "wizard",
     "setup-pre-commit",
-    "dependency-doctor"
+    "dependency-doctor",
+    "agent-harness-audit",
+    "otel-genai-tracing",
+    "air-gapped-deployment",
+    "launch-security-checklist",
+    "system-design-fundamentals",
+    "safe-deployment",
+    "load-testing",
+    "incident-response"
   ],
   "testing": [
     "migrate-to-shoehorn",
     "scope-creep-detector",
-    "web-design-guidelines"
+    "web-design-guidelines",
+    "rag-quality",
+    "evals-and-testing",
+    "judge-calibration",
+    "load-testing",
+    "real-world-testing"
+  ],
+  "ai-engineer": [
+    "prompt-compilation-and-post-training",
+    "agent-frameworks",
+    "agent-production",
+    "product-ai-architecture",
+    "otel-genai-tracing"
+  ],
+  "data-scientist": [
+    "prompt-compilation-and-post-training"
+  ],
+  "database": [
+    "database-design",
+    "data-pipelines"
+  ],
+  "plan-advisor": [
+    "system-design-fundamentals"
+  ],
+  "mobile": [
+    "real-world-testing"
   ]
 }
