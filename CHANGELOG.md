@@ -2,6 +2,11 @@
 
 Each release's full notes are on the [GitHub releases page](https://github.com/afel6/section-team/releases).
 
+## 0.6.2 (2026-12-14)
+
+**Board**
+- A creature you click no longer gets a gold square round it. A click focuses the creature (it can take keyboard focus since 0.6.1), and Chromium drew its own focus outline for that; the office now turns that outline off and keeps its own ring, in the look's colour, for keyboard focus (Tab) alone. Checked in a Chromium browser: after a click the outline is `none`, after Tab it is the yellow look's navy ring.
+
 ## 0.6.1 (2026-12-14)
 
 The board stays a status tool first: the office's wander and easter eggs are opt-in, calm is the default, and the hover hop, heart and eyes are on in both. Reduced motion stills everything but a fling you click. Switches, the optional third-party stack and its licences: [docs/playful-ui.md](docs/playful-ui.md).
