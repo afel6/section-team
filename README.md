@@ -8,7 +8,7 @@ A Claude Code plugin that turns every session into a **supervisor** of a small e
 
 *The board's office, drawn by the plugin's own code: one creature per builder section ([names](docs/how-it-works.md#team-board)).*
 
-Current version: 0.6.0. What changed: [CHANGELOG.md](CHANGELOG.md).
+Current version: 0.6.1. What changed: [CHANGELOG.md](CHANGELOG.md).
 
 ## Quickstart
 **Who it is for:** multi-area Node.js builds where you want a reviewer gate and saved reports, on a usage plan with room. Every job, even a question, wakes an Opus section, so it is not for Q&A or quick edits.
@@ -22,7 +22,7 @@ Current version: 0.6.0. What changed: [CHANGELOG.md](CHANGELOG.md).
 - **Every project:** `/plugin install section-team --marketplace afel6/section-team` (user scope: the supervisor in every project), then start a new session.
 - **Block pushes:** a hook refuses builders' push and destructive commands, best effort; your own session is not covered. To block it there, add `"permissions": {"deny": ["Bash(git push *)"]}` to `~/.claude/settings.json` ([limits, and the Windows PowerShell caveat](docs/how-it-works.md#enforce-the-no-push-rule-yourself)).
 - **Privacy:** skills.sh search is off by default; opt in with `SECTION_TEAM_SKILL_SEARCH=1` ([Network](#what-changes-in-your-sessions)).
-- **Pinned (recommended for teams):** `/plugin marketplace add afel6/section-team#section-team--v0.6.0`, then `/plugin install section-team@section-team` ([why](#install)).
+- **Pinned (recommended for teams):** `/plugin marketplace add afel6/section-team#section-team--v0.6.1`, then `/plugin install section-team@section-team` ([why](#install)).
 - **Turn it off:** `/team mode off` for one project (if the board does not load and `/team` is missing, put `{"mode": "off"}` in `.team/mode.json`), `claude plugin disable section-team@section-team` for every project, or `claude plugin uninstall section-team@section-team`, then `claude plugin marketplace remove section-team`, to remove it. Installed with `--scope local`? Add it to disable and uninstall. Off applies from your next session, `/clear` or `/compact` ([details](#turn-it-off-or-uninstall)).
 
 ## Cost and value
@@ -67,7 +67,7 @@ The grade is a same-model check, not calibrated against blind judges, and it ran
 
 Install with `/plugin install section-team --marketplace afel6/section-team`, or in two steps: `/plugin marketplace add afel6/section-team`, then `/plugin install section-team@section-team`.
 
-**Pin a release (recommended for teams).** Without a ref the marketplace serves `main`, which moves only at releases. Claude Code takes `#ref` on a GitHub source to pin a tag ([docs](https://code.claude.com/docs/en/plugins/install#add-a-marketplace)): `/plugin marketplace add afel6/section-team#section-team--v0.6.0`, then `/plugin install section-team@section-team`.
+**Pin a release (recommended for teams).** Without a ref the marketplace serves `main`, which moves only at releases. Claude Code takes `#ref` on a GitHub source to pin a tag ([docs](https://code.claude.com/docs/en/plugins/install#add-a-marketplace)): `/plugin marketplace add afel6/section-team#section-team--v0.6.1`, then `/plugin install section-team@section-team`.
 **Tested on:** Claude Code 2.1.318 to 2.1.345; outside that range session start prints a notice, once per CLI version. Live sessions ran only on Windows 11 and a cloud Linux machine; macOS has CI unit tests only.
 
 ### Turn it off or uninstall
@@ -75,7 +75,7 @@ Install with `/plugin install section-team --marketplace afel6/section-team`, or
 - **Every project, still installed:** `claude plugin disable section-team@section-team`; `claude plugin enable section-team@section-team` turns it back on. Installed with `--scope local`: add `--scope local` to both.
 - **Remove it:** `claude plugin uninstall section-team@section-team` (user scope is its default), or `claude plugin uninstall section-team@section-team --scope local` for a local install (a plain `uninstall` of a local install fails). Then `claude plugin marketplace remove section-team`.
 - **What stays behind** (delete by hand): `.team/` and `.claude/agent-memory-local/` in each project, the two `.git/info/exclude` lines, `~/.claude/section-team/` and skills you installed.
-- **Install record, 2026-12-14** (release branch, Windows 11, Claude Code 2.1.318 to 2.1.345): strict validation and board tests (93 pass, 0 fail) passed at both ends; user-scope, local-scope and GitHub `--scope local` installs (2.1.335) installed, disabled and uninstalled, exit 0 ([details](docs/how-it-works.md#requirements-in-detail)).
+- **Install record, 2026-12-14** (0.6.1 branch, Windows 11): on Claude Code 2.1.345, 2.1.335 and 2.1.318, strict validation exited 0 and the board tests passed 98, failed 0 ([details](docs/how-it-works.md#requirements-in-detail)).
 
 ## Results
 **Round nx (2026-11-23), the newest.** **solo** is plain Claude Code (plugin off), **base** is section-team v0.5.1 and **team** is v0.6.0-rc.1, which added a direct tier (L1) for small fixes, both in Balanced.
@@ -108,7 +108,7 @@ Lean, the third, was removed in 0.3.0 (a saved `lean` runs as Balanced, with one
 
 ## Team Board
 - The strip (who is awake, tokens, helpers, the mode picker), `/team` (one box per awake section, with its grade) and `/chats` (one card per open chat) use the early-access Mods API, tested on Claude Code 2.1.318. If the board does not load, one line per session says so: "section-team: the Team Board did not load or is failing in this session (Claude Code's early-access Mods API); /team and the Mode picker are unavailable, and .team/mode.json still sets the mode." Without the board you can still turn the team off with `{"mode": "off"}` in `.team/mode.json`.
-- Outside the terminal the board shows an office with a creature per builder. Press one to squish, click to fling (not VS Code). Not yet tried by hand on VS Code or mobile, nor the fling on desktop. The terminal keeps the text board. Names and looks (`/team name`, `/team office`): [details](docs/how-it-works.md#team-board).
+- Outside the terminal the board shows an office with a creature per builder. Each hops on hover; press to squish, click to fling (not VS Code). This version is untried by hand on desktop, VS Code and mobile. The terminal keeps the text board. Names, looks and motion (`/team name`, `/team office`; `/team office calm|lively`, calm by default): [details](docs/how-it-works.md#team-board). Opt-in extras: [playful UI](docs/playful-ui.md).
 
 ## Sections
 Builders: frontend, backend, database, testing, security, devops, uiux, docs, ai-llm, mobile. Advisors, which change no project files: ai-engineer, data-scientist, plan-advisor. In full: [docs/how-it-works.md](docs/how-it-works.md#sections).

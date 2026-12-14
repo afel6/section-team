@@ -254,7 +254,7 @@ test('CONTRIBUTING makes no claim, explains --plugin-ref and lists the foundatio
   assert.deepEqual(claimSentences(text), [], 'no saving or quality claim in CONTRIBUTING')
   assertIncludes(text, [
     '--plugin-ref', 'names the ref the `--plugin` worktree must be at', 'v<SECTION_TEAM_VERSION>', 'leave the flag out or pass the same ref', 'expected version comes from the plugin under test',
-    'skills/foundation/', 'skills/node-http/', 'hooks/lib/head-context.mjs', 'hooks/lib/grade.mjs',
+    'skills/foundation/', 'skills/node-http/', 'skills/alive-web/', 'hooks/lib/head-context.mjs', 'hooks/lib/grade.mjs',
   ], 'CONTRIBUTING')
   assert.ok(!text.includes('(now v0.2.1)'), 'no unpinned version number')
 })
@@ -544,7 +544,7 @@ test('the how-it-works doc keeps the README details it took, and the README poin
     'Balanced is above the 8.60 scale ceiling', "the handback gate uses the new mode's pass mark at once", 'A change to `autoInstallSkills` applies from the next session.',
     'and prompts are not saved or checked', '(for example, its input names no project folder)', 'then on the two single-area tasks alone',
     '- `npm test` — hook logic (node:test)', '- `node scripts/gen-agents.mjs --check` — agent files match the roster',
-    'Install record, taken on the release branch on 2026-12-14 (Windows 11)', '`claude plugin validate --strict .` exited 0, and the board tests passed 93 and failed 0', 'A plain `uninstall` of a local install fails; it needs `--scope local`.',
+    'Install record, taken on the 0.6.1 branch on 2026-12-14 (Windows 11)', '`claude plugin validate --strict .` exited 0, and the board tests (`claude plugin test .`) passed 98 and failed 0', 'A plain `uninstall` of a local install fails; it needs `--scope local`.',
     "its notes are not your approved decisions until you confirm them",
     'The coder and the reviewer carry the same safety rule.', 'on one Windows laptop',
   ], 'how-it-works doc')
@@ -628,12 +628,11 @@ test('the docs say the status file redacts recognised secrets in the request it 
 const DIRECT_TIER = '**Balanced direct tier (reverted: missed bar Q1)**'
 const AFTER_RC1 = '**Changed after the measured commit v0.6.0-rc.1**'
 const AFTER_RC1_COMMITS = ['fe9900c', '9e76662', '7dd5bf3', '54e50c3', 'ee3f36a', 'c6e65fd', '9cd74e7', '28fe0a9', 'f0a0efc', '486f01d']
-test('the changelog opens with a 0.6.0 section, grouped: the reverted direct tier first, the commits after rc.1 last', () => {
+test('the changelog\'s 0.6.0 section follows 0.6.1, grouped: the reverted direct tier first, the commits after rc.1 last', () => {
   const log = read('CHANGELOG.md')
   const headings = log.split('\n').filter(line => line.startsWith('## '))
-  assert.ok(headings[0].startsWith('## 0.6.0 ('), headings[0])
-  assert.equal(headings[1], '## 0.5.1 (2026-11-22)')
-  const next = log.split(`\n${headings[0]}\n`)[1].split('\n## ')[0]
+  assert.deepEqual(headings.slice(0, 3), ['## 0.6.1 (2026-12-14)', '## 0.6.0 (2026-12-14)', '## 0.5.1 (2026-11-22)'])
+  const next = log.split(`\n${headings[1]}\n`)[1].split('\n## ')[0]
   for (const group of ['Safety and trust', 'Behaviour', 'Board', 'Install and updates', 'Benchmark']) assert.ok(next.includes(`\n**${group}**\n`), group)
   assert.ok(!next.includes('(pending'), 'no placeholder left')
   const order = [DIRECT_TIER, '\n**Safety and trust**\n', 'tests-first rule in the project', AFTER_RC1].map(needle => next.indexOf(needle))

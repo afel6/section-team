@@ -43,7 +43,7 @@ test('a press that squishes still lets go on the creature: a still hit area sits
 
 test('the markup is one clickable group with no script', () => {
   const markup = flingMarkup(3, 'testing', { x: 0, y: 0 }, '<path/>')
-  assert.ok(markup.startsWith('<g id="fl3" class="grab">'), markup)
+  assert.ok(markup.startsWith('<g id="fl3" class="grab" tabindex="0">'), markup)
   assert.ok(markup.endsWith('</g>'))
   assert.ok(markup.includes('begin="fl3.click"'))
   assert.ok(markup.includes('<g class="squish"><path/></g>'))

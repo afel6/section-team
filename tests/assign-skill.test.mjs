@@ -141,7 +141,7 @@ describe('generator with extras', () => {
   test('the body lists the extra among the go-to skills; the skills: preload does not', () => {
     const text = render(frontend, { frontend: ['my-skill'] })
     const frontmatter = text.split('---')[1]
-    assert.ok(gotoLine(text).endsWith('Go-to skills, only when the job needs one its list lacks: modern-web-guidance:modern-web-guidance, react-review, my-skill.'), gotoLine(text))
+    assert.ok(gotoLine(text).endsWith('Go-to skills, only when the job needs one its list lacks: modern-web-guidance:modern-web-guidance, react-review, section-team:alive-web, my-skill.'), gotoLine(text))
     assert.ok(!frontmatter.includes('my-skill'), 'extra leaked into the skills: preload')
     assert.ok(frontmatter.includes('frontend-design:frontend-design'), 'real preload lost')
   })

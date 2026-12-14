@@ -5,10 +5,11 @@ import { boardModel, emptyBoard, formatTokens, latestReportFiles, sectionUsage, 
 import { isHarnessFrame } from './lib/frames.mjs'
 import { CHOICE_FILE, DEFAULT_MODE, MODE_FILE, modeName, OFF_MODE, parseModeFile, serializeMode } from './lib/mode.mjs'
 import { applyName, DEFAULT_NAMES, listNames, namesFile, NO_HOME_LINE, NOT_READ_LINE, parseNames, serializeNames, UNREADABLE_LINE, unread } from './lib/names.mjs'
-import { applyLook, DEFAULT_LOOK, describeLook, lookFile, NO_HOME_LOOK, NOT_VALID_LOOK, parseLook, serializeLook } from './lib/look.mjs'
+import { applyLook, DEFAULT_LOOK, DEFAULT_MOTION, describeLook, lookFile, NO_HOME_LOOK, NOT_VALID_LOOK, parseLook, serializeLook } from './lib/look.mjs'
+import type { OfficeLook } from './lib/look.mjs'
 import { parseReport, PREFIX } from './lib/report.mjs'
 import { codeOf, MODE_OPTIONS, modeHint, modeSummary, notAFolder, savedLine, saveFailedLine, unknownModeLine, unreadableModeFile } from './mode-lines.mjs'
-import { officeAlt, officeSvg, ORDER } from './office.mjs'
+import { officeAlt, officeSvg, ORDER, ROOM } from './office.mjs'
 import { trackOffice } from './office-track.mjs'
 import { dashboardCards, HIDE_MS, parseStatus, statusDir, statusRecord } from './sessions-model.mjs'
 
@@ -32,6 +33,12 @@ const CHAT_COLOR = { 'needs-you': COLOR.waiting, working: COLOR.running, idle: C
 const CHAT_PILL: Record<SessionState, string> = { 'needs-you': 'needs you', working: 'working', idle: 'idle' }
 // Three cards across a wide pane, two across a narrow one.
 const cardWidth = (columns: number) => Math.max(18, Math.floor(columns / (columns >= 90 ? 3 : 2)) - 1)
+// The office's size in CSS px: an Svg given none is drawn only about 300 px wide on desktop. A pane is told its width in columns
+// alone, so about 8 px a column, 240 px up to the room's own width, at the room's shape.
+const officeSize = (columns: number) => {
+  const width = Math.min(ROOM.w, Math.max(240, Math.round(columns * 8)))
+  return { width, height: Math.round((width * ROOM.h) / ROOM.w) }
+}
 const pad = (n: number) => String(n).padStart(2, '0')
 const today = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 
@@ -167,13 +174,13 @@ async function readReports($: EngineInterface, ctx: Ctx, root: string) {
 // Both maps hold all ten builders in ORDER, since trackOffice keys on their JSON as given. The track moves on only once the picture is
 // built, so a tick whose drawing throws keeps the last picture and track, logs once, and rebuilds on the next one; the cards and the
 // status file carry on without it.
-function officeFor($: EngineInterface, ctx: Ctx, cards: BoardCard[], look: string, now: number) {
+function officeFor($: EngineInterface, ctx: Ctx, cards: BoardCard[], { look, motion }: OfficeLook, now: number) {
   const card = (id: string) => cards.find(c => c.kind === 'builder' && c.id === id)
   const states = Object.fromEntries(ORDER.map((id: string) => [id, card(id)?.state ?? 'asleep']))
   const names = Object.fromEntries(ORDER.map((id: string) => [id, card(id)?.name ?? '']))
   try {
-    const { track, rebuild } = trackOffice(ctx.office.track, { states, names, look, now })
-    if (rebuild) ctx.office.office = { source: officeSvg({ states, names, moves: track.moves, now, look }), alt: officeAlt({ states, names }) }
+    const { track, rebuild } = trackOffice(ctx.office.track, { states, names, look, motion, now })
+    if (rebuild) ctx.office.office = { source: officeSvg({ states, names, moves: track.moves, now, look, motion }), alt: officeAlt({ states, names }) }
     ctx.office.track = track
   } catch (error) {
     logFailure($, ctx, 'office draw', error)
@@ -188,10 +195,10 @@ async function refresh($: EngineInterface, ctx: Ctx) {
   const { reports, lastSummary } = await readReports($, ctx, root)
   // Read each tick, so a rename made in another chat shows here within a second.
   const { names } = await readNames($, ctx)
-  const { look } = await readLook($, ctx)
+  const { look, motion } = await readLook($, ctx)
   const usage = sectionUsage({ agents, spawns: Object.fromEntries(ctx.spawns), usage: Object.fromEntries(ctx.usage) })
   const model = boardModel({ agents, reports, request: ctx.request, lastSummary, usage, names })
-  const next = { ...model, office: officeFor($, ctx, model.cards, look, await $.clock.now()) }
+  const next = { ...model, office: officeFor($, ctx, model.cards, { look, motion }, await $.clock.now()) }
   ctx.board = next
   const json = JSON.stringify(next)
   if (json !== ctx.lastJson) {
@@ -313,11 +320,11 @@ async function saveName($: EngineInterface, ctx: Ctx, home: string, section: str
   return line
 }
 
-// The office look, saved per user beside names.json and read each tick the same way. A file that cannot be read or is not valid
-// draws night and is logged once while it lasts (lastLookLog).
-async function readLook($: EngineInterface, ctx: Ctx): Promise<{ look: string; problem: string | null }> {
+// The office look and motion, saved per user beside names.json and read each tick the same way. A file that cannot be read or is
+// not valid draws a calm night office and is logged once while it lasts (lastLookLog).
+async function readLook($: EngineInterface, ctx: Ctx): Promise<OfficeLook & { problem: string | null }> {
   const home = await homeDir($)
-  if (!home) return { look: DEFAULT_LOOK, problem: null }
+  if (!home) return { look: DEFAULT_LOOK, motion: DEFAULT_MOTION, problem: null }
   const file = lookFile(home)
   let text: string | null
   try {
@@ -325,7 +332,7 @@ async function readLook($: EngineInterface, ctx: Ctx): Promise<{ look: string; p
   } catch (error) {
     // The code alone: the engine's message carries an absolute path.
     logFailure($, ctx, 'office look read', codeOf(error) ?? 'read refused', 'lastLookLog')
-    return { look: DEFAULT_LOOK, problem: NOT_VALID_LOOK }
+    return { look: DEFAULT_LOOK, motion: DEFAULT_MOTION, problem: NOT_VALID_LOOK }
   }
   const parsed = parseLook(text)
   if (parsed.problem === null) ctx.lastLookLog = ''
@@ -333,20 +340,24 @@ async function readLook($: EngineInterface, ctx: Ctx): Promise<{ look: string; p
   return parsed
 }
 
-// `/team office` says which look the office has; `/team office <look>` saves another. The file holds only the look, so one that
-// could not be read is simply replaced.
+// `/team office` says which look and motion the office has; `/team office <look|motion>` saves another. The file holds only those
+// two, so one that could not be read is simply replaced. Another chat may have changed the other half since the first read, so the
+// file is read again just before the write and the word applied to it as it is now, as saveName does for names.
+// ponytail: $.fs has no rename or lock, so a save landing between this read and the write is still lost; a lock file if that ever bites.
 async function lookCommand($: EngineInterface, ctx: Ctx, raw: string | undefined): Promise<string> {
-  const { look } = await readLook($, ctx)
-  if (raw === undefined) return describeLook(look)
-  const { line, next } = applyLook(look, raw)
-  if (!next) return line
+  const first = await readLook($, ctx)
+  if (raw === undefined) return describeLook(first)
+  const unchanged = applyLook(first, raw)
+  if (!unchanged.next) return unchanged.line
   const home = await homeDir($)
   if (!home) return NO_HOME_LOOK
+  const { line, next } = applyLook(await readLook($, ctx), raw)
+  if (!next) return line
   try {
     await $.fs.write(lookFile(home), serializeLook(next))
   } catch (error) {
     // The code alone, as the name line gives it: the engine's message carries an absolute path.
-    return `Look not saved: ${codeOf(error) ?? 'the file system refused it'}.`
+    return `Office setting not saved: ${codeOf(error) ?? 'the file system refused it'}.`
   }
   return line
 }
@@ -424,7 +435,7 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     // next(e) always runs: a command that fails to register must not stop the session from starting.
     try {
-      await $.command.register({ name: 'team', description: "Show the Team Board, set this project's mode (/team mode balanced|max|off), name a builder (/team name <section> <name>), or paint the office (/team office yellow|night)" })
+      await $.command.register({ name: 'team', description: "Show the Team Board, set this project's mode (/team mode balanced|max|off), name a builder (/team name <section> <name>), or set the office (/team office yellow|night or calm|lively)" })
       await $.command.register({ name: 'chats', description: 'Show every open chat as a card' })
       ctx.root = ''
       ctx.lastPoll = undefined
@@ -465,7 +476,7 @@ export const register: Register = on => {
     return next(e)
   })
 
-  // `/team mode` shows the mode, `/team mode <mode>` sets it; `/team name [<section> [<name>]]` lists or sets builder names; `/team office [<look>]` shows or sets the office look;
+  // `/team mode` shows the mode, `/team mode <mode>` sets it; `/team name [<section> [<name>]]` lists or sets builder names; `/team office [<look|motion>]` shows or sets the office look and motion;
   // anything else opens the board, as before.
   on('command.run', { command: 'team' }, async ($, e) => {
     // A caller that sends no args at all (a test's $.command.run) means no arguments, as before.
@@ -554,7 +565,7 @@ export const register: Register = on => {
     const data = await read($, board)
     // The terminal draws no Svg. Elsewhere the office, which shows the sleeping builders too, takes the asleep line's place.
     const office = Svg === undefined || e.surface === 'terminal' ? undefined : data.office
-    const picture = Svg !== undefined && office ? <Svg key="office" source={office.source} alt={office.alt} isInteractive /> : null
+    const picture = Svg !== undefined && office ? <Svg key="office" source={office.source} alt={office.alt} {...officeSize(e.props.bodyColumns ?? 80)} isInteractive /> : null
     const width = cardWidth(e.props.bodyColumns ?? 80)
     const card = (c: BoardCard) => (
       <Box key={`card-${c.id}`} width={width} flexDirection="column" paddingX={1} borderStyle={c.kind === 'advisor' ? 'dashed' : 'round'} borderColor={COLOR[c.state]}>

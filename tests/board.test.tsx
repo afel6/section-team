@@ -1139,8 +1139,8 @@ test('a lasting names problem logs once even while another failure keeps happeni
 
 // The office picture: drawn from the poll's office data on every surface but the terminal, in place of the asleep line.
 type Mounted = { find: (q: { key: string }) => Promise<{ text: string } | undefined>; findAll: (q: { type: string }) => Promise<{ props: Record<string, unknown> }[]>; unmount: () => Promise<void> }
-const mountOn = ($: { ui: { mount: (t: never) => Promise<Mounted> } }, surface: string) =>
-  $.ui.mount({ plugin: 'section-team', surface, component: 'Pane', requestId: 'team-board', props: PROPS } as never)
+const mountOn = ($: { ui: { mount: (t: never) => Promise<Mounted> } }, surface: string, props: object = PROPS) =>
+  $.ui.mount({ plugin: 'section-team', surface, component: 'Pane', requestId: 'team-board', props } as never)
 // The one office picture's source, as the pane on that surface draws it.
 const officeSource = async ($: never, surface = 'desktop') => {
   const ui = await mountOn($, surface)
@@ -1163,11 +1163,28 @@ test('on desktop the board draws the office picture, with its alt text, in place
   expect(svgs).toHaveLength(1)
   expect(svgs[0]!.props.alt).toMatch(/^The office:/)
   expect(svgs[0]!.props.alt).toContain('Iris (frontend) running')
-  for (const prop of ['width', 'height']) expect(svgs[0]!.props[prop]).toBeUndefined()
+  // Sized to the pane (100 columns at about 8 px), since an Svg with no size is drawn only about 300 px wide on desktop.
+  expect([svgs[0]!.props.width, svgs[0]!.props.height]).toEqual([800, 496])
   // Interactive so a press squishes a creature and a click flings it (no script: CSS :active and SMIL alone).
   expect(svgs.map(s => s.props.isInteractive)).toEqual([true])
   expect(await ui.find({ key: 'asleep' })).toBeUndefined()
   expect((await ui.find({ key: 'card-frontend' }))?.text).toContain('● Iris · frontend')
+})
+
+test('the office fills the pane: about 8 px a column, 240 to 1000 px wide, at the room\'s 1000 x 620 shape', async ($, on) => {
+  const { clock } = world(on)
+
+  await $.session.start(START)
+  await clock.advance(1000)
+  // Under 30 columns the office keeps 240 px; from 30 to 125 it is 8 px a column, so a pane under 60 columns is no longer
+  // pushed past its own width.
+  for (const [columns, width, height] of [[10, 240, 149], [30, 240, 149], [45, 360, 223], [59, 472, 293], [80, 640, 397], [100, 800, 496], [125, 1000, 620], [300, 1000, 620]]) {
+    const ui = await mountOn($ as never, 'desktop', { ...PROPS, bodyColumns: columns })
+    const svgs = await ui.findAll({ type: 'Svg' })
+    await ui.unmount()
+    expect(svgs).toHaveLength(1)
+    expect([svgs[0]!.props.width, svgs[0]!.props.height]).toEqual([width, height])
+  }
 })
 
 test('on the terminal the board draws no office picture and keeps the asleep line', async ($, on) => {
@@ -1241,13 +1258,13 @@ test('/team office yellow saves the look and the next tick paints the office yel
   await $.session.start(START)
   await clock.advance(1000)
   expect(await officeSource($ as never)).not.toContain('#FFE9A3')
-  expect(await teamText($ as never, 'office')).toBe('The office is night. /team office yellow|night changes it.')
+  expect(await teamText($ as never, 'office')).toBe('The office is night and calm. /team office yellow|night or calm|lively changes it.')
   expect(await teamText($ as never, 'office yellow')).toBe('The office is yellow now.')
-  expect(seen.disk[LOOK_PATH]).toBe('{"v":1,"look":"yellow"}')
+  expect(seen.disk[LOOK_PATH]).toBe('{"v":1,"look":"yellow","motion":"calm"}')
   await clock.advance(1000)
   expect(await officeSource($ as never)).toContain('#FFE9A3')
   expect(await teamText($ as never, 'office yellow')).toBe('The office is already yellow.')
-  expect(await teamText($ as never, 'office pink')).toBe('No office look called pink. Looks: night, yellow.')
+  expect(await teamText($ as never, 'office pink')).toBe('No office look or motion called pink. Looks: night, yellow. Motion: calm, lively.')
   expect(await teamText($ as never, 'office night')).toBe('The office is night now.')
   expect(seen.opened).toEqual([])
 })
@@ -1263,9 +1280,37 @@ test('a broken office file draws night and logs once, and /team office yellow me
   expect(logged.map(l => l.to)).toEqual(['debug'])
 
   expect(await teamText($ as never, 'office yellow')).toBe('The office is yellow now.')
-  expect(seen.disk[LOOK_PATH]).toBe('{"v":1,"look":"yellow"}')
+  expect(seen.disk[LOOK_PATH]).toBe('{"v":1,"look":"yellow","motion":"calm"}')
   await clock.advance(1000)
   expect(await officeSource($ as never)).toContain('#FFE9A3')
+})
+
+// The office motion: calm (the default, and what a 0.6.0 file holding only the look reads as) has no wander and no easter eggs;
+// /team office lively saves it beside the look and the next tick redraws the office with both.
+test('/team office lively saves the motion beside the look, and the next tick adds the wander and the easter eggs', async ($, on) => {
+  const { clock, seen } = world(on)
+  seen.disk[LOOK_PATH] = '{"v":1,"look":"yellow"}'
+
+  await $.session.start(START)
+  await clock.advance(1000)
+  const calm = await officeSource($ as never)
+  expect(calm).toContain('#FFE9A3')
+  expect(calm).not.toContain('@keyframes rm')
+  expect(calm).not.toContain('clk.click')
+  expect(await teamText($ as never, 'office')).toBe('The office is yellow and calm. /team office yellow|night or calm|lively changes it.')
+  expect(await teamText($ as never, 'office LIVELY')).toBe('The office is lively now.')
+  expect(seen.disk[LOOK_PATH]).toBe('{"v":1,"look":"yellow","motion":"lively"}')
+  await clock.advance(1000)
+  const lively = await officeSource($ as never)
+  expect(lively).toContain('#FFE9A3')
+  expect(lively).toContain('@keyframes rm')
+  expect(lively).toContain('begin="clk.click')
+  expect(await teamText($ as never, 'office lively')).toBe('The office is already lively.')
+  expect(await teamText($ as never, 'office calm')).toBe('The office is calm now.')
+  expect(seen.disk[LOOK_PATH]).toBe('{"v":1,"look":"yellow","motion":"calm"}')
+  await clock.advance(1000)
+  expect(await officeSource($ as never)).not.toContain('@keyframes rm')
+  expect(seen.opened).toEqual([])
 })
 
 test('with no USERPROFILE or HOME, /team office yellow says so and saves nothing', async ($, on) => {
@@ -1277,13 +1322,43 @@ test('with no USERPROFILE or HOME, /team office yellow says so and saves nothing
   expect(seen.writes.filter(w => w.path.endsWith('/office.json'))).toEqual([])
 })
 
+// Another chat changes office.json while this one runs /team office: the disk swaps the file at this command's first read of it,
+// as a save landing between that read and the write would, and the word is applied to the file as it is then.
+const LOOK_RACES = [
+  ['a look it saved is kept beside this motion', 'office lively', '{"v":1,"look":"yellow","motion":"calm"}', 'The office is lively now.', '{"v":1,"look":"yellow","motion":"lively"}'],
+  ['a motion it saved is kept beside this look', 'office yellow', '{"v":1,"look":"night","motion":"lively"}', 'The office is yellow now.', '{"v":1,"look":"yellow","motion":"lively"}'],
+  ['the same change made there writes nothing more', 'office lively', '{"v":1,"look":"night","motion":"lively"}', 'The office is already lively.', '{"v":1,"look":"night","motion":"lively"}'],
+] as const
+
+for (const [what, args, other, line, saved] of LOOK_RACES) {
+  test(`office.json is read again just before /team office saves: ${what}`, async ($, on) => {
+    const { seen } = world(on)
+    const disk: Record<string, string> = { [LOOK_PATH]: '{"v":1,"look":"night","motion":"calm"}' }
+    let armed = false
+    let reads = 0
+    seen.disk = new Proxy(disk, {
+      get: (target, key: string) => {
+        const text = target[key]
+        if (armed && key === LOOK_PATH && ++reads === 1) target[LOOK_PATH] = other
+        return text
+      },
+    })
+
+    await $.session.start(START)
+    armed = true
+    expect(await teamText($ as never, args)).toBe(line)
+    expect(reads).toBe(2)
+    expect(disk[LOOK_PATH]).toBe(saved)
+  })
+}
+
 test('a refused office save gives the code alone', async ($, on) => {
   const { seen } = world(on)
 
   await $.session.start(START)
   seen.denyWrite = "EPERM: operation not permitted, open 'C:\\Users\\u\\.claude\\section-team\\office.json'"
   const text = await teamText($ as never, 'office yellow')
-  expect(text).toBe('Look not saved: EPERM.')
+  expect(text).toBe('Office setting not saved: EPERM.')
   expect(text).not.toMatch(/[\/]|Users|office\.json/)
   expect(LOOK_PATH in seen.disk).toBe(false)
 })
