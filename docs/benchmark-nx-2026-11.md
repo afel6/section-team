@@ -7,7 +7,7 @@ Round nx measured the release candidate of section-team 0.6.0 (`v0.6.0-rc.1`) ag
 - **L1 missed its quality bar.** L1 is the Balanced direct tier that rc.1 added. On h8, the task built for it, team (rc.1) − base (v0.5.1) was -0.38 in Codex's five-dimension mean, 95% range [-1.67, +0.91], over 5 groups, with Codex as the only judge. The bar was at least -0.25. L1 met its cost bar (0.65× base, 5 runs per setup) and the hidden-test, near-miss and validity bars.
 - **The range includes zero.** The round does not show that the direct tier made worse solutions, and it does not show that it did not. With 5 groups it cannot resolve a difference of a quarter point.
 - **L1 was reverted, as the frozen keep rule requires.** The revert is commit `7dd5bf3`, merged into `next/0.6.0` as `9e76662`.
-- **The released 0.6.0 is rc.1 without L1**, plus four hook fixes and two board fixes (unmeasured), docs, labels and board changes. No round measured that exact build.
+- **The released 0.6.0 is rc.1 without L1**, plus hook fixes, later hook and gate changes and board fixes (all unmeasured; listed in `CHANGELOG.md`), docs, labels and board changes. No round measured that exact build.
   - On h8 the team numbers belong to the reverted lever. The nearest measured figure for how 0.6.0 handles a task like h8 is base (v0.5.1).
   - On h9 and h10 L1 did not fire, so team (rc.1) is the closest measured build.
 - **Against plain Claude Code** (reported, no bar; Codex, one judge):

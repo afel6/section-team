@@ -280,6 +280,13 @@ test('the README lists every MCP grant in the agent files, and says no section g
   assert.ok(readme.includes('No section gets `mcp__claude-in-chrome__*`'))
 })
 
+test('every README uninstall recipe also removes the marketplace, and the Quickstart names the skill search opt-in', () => {
+  const { name } = JSON.parse(read('.claude-plugin/marketplace.json'))
+  const readme = read('README.md')
+  for (const part of ['Quickstart', 'Install']) assert.ok(section(readme, part).includes(`\`claude plugin marketplace remove ${name}\``), part)
+  assert.ok(section(readme, 'Quickstart').includes('`SECTION_TEAM_SKILL_SEARCH=1`'), 'Quickstart opt-in')
+})
+
 test('the README says how to turn the team off in one project, and that it applies from the next session', () => {
   const modes = section(read('README.md'), 'Install')
   assertIncludes(modes, ['**Turn it off in one project:**', '`/team mode off`', '`{"mode": "off"}`', 'applies from your next session', 'no brief'], 'Modes section')
@@ -537,7 +544,7 @@ test('the how-it-works doc keeps the README details it took, and the README poin
     'Balanced is above the 8.60 scale ceiling', "the handback gate uses the new mode's pass mark at once", 'A change to `autoInstallSkills` applies from the next session.',
     'and prompts are not saved or checked', '(for example, its input names no project folder)', 'then on the two single-area tasks alone',
     '- `npm test` — hook logic (node:test)', '- `node scripts/gen-agents.mjs --check` — agent files match the roster',
-    'On 2026-12-14, on Windows 11 with Claude Code 2.1.335, a clean config directory (`CLAUDE_CONFIG_DIR`)', '`claude plugin list --json` showed section-team@section-team at 0.6.0, enabled, with no errors', '`claude plugin disable` turned it off (`enabled: false`), `enable` turned it back on, and `uninstall` removed it from the list',
+    'Install record, taken on the release branch on 2026-12-14 (Windows 11)', '`claude plugin validate --strict .` exited 0, and the board tests passed 92 and failed 0', 'A plain `uninstall` of a local install fails; it needs `--scope local`.',
     "its notes are not your approved decisions until you confirm them",
     'The coder and the reviewer carry the same safety rule.', 'on one Windows laptop',
   ], 'how-it-works doc')
