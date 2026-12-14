@@ -13,7 +13,7 @@
       { "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/user-prompt-submit.mjs\"" }] }
     ],
     "PreToolUse": [
-      { "matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell|Agent|SubagentHandback|SendMessage", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/pre-tool-use.mjs\"" }] }
+      { "matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell|Agent|SubagentHandback|SendMessage|WebFetch|Skill", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/pre-tool-use.mjs\"" }] }
     ]
   },
   "modules": ["./register.tsx"]

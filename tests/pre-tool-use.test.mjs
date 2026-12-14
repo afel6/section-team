@@ -523,7 +523,7 @@ const sendMessageTo = (agentType, jsonl) => {
 test('hooks.json runs the guard on SendMessage and keeps the tools it already matched', () => {
   const [entry] = JSON.parse(readFileSync(fileURLToPath(new URL('../hooks/hooks.json', import.meta.url)), 'utf8')).hooks.PreToolUse
   const matcher = new RegExp(`^(${entry.matcher})$`)
-  for (const tool of ['SendMessage', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash', 'PowerShell', 'Agent', 'SubagentHandback']) assert.match(tool, matcher)
+  for (const tool of ['SendMessage', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash', 'PowerShell', 'Agent', 'SubagentHandback', 'WebFetch', 'Skill']) assert.match(tool, matcher)
 })
 
 test('a SendMessage to a finished oversized builder head is refused, in the words each caller needs', () => {

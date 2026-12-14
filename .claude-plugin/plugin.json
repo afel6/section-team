@@ -16,5 +16,6 @@
     "supervisor",
     "team-board"
   ],
+  "icon": "./.claude-plugin/icon.png",
   "types": "./types/index.d.ts"
 }
