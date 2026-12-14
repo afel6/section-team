@@ -138,7 +138,7 @@ export function check(e, env = process.env, home = homedir()) {
   // Before the agent_type test: a supervisor's call has no agent_type, and the rule words its refusal for either caller.
   if (e?.tool_name === 'SendMessage') return headContextCheck(e)
   if (typeof e?.agent_type !== 'string' || !e.agent_type.startsWith(PREFIX)) return ALLOW
-  const searchDenied = skillSearchRule(e, env)
+  const searchDenied = skillSearchRule(e, env, home)
   if (searchDenied) return refuse(searchDenied)
   const id = sectionIdFromType(e.agent_type)
   if (!id) return refuse(pushRuleFor(e.agent_type.slice(PREFIX.length), e))
@@ -153,14 +153,22 @@ function pushRuleFor(id, e) {
   return rule === null ? null : pushDenyReason(rule)
 }
 
-// SECTION_TEAM_SKILL_SEARCH=0 in the user's environment turns the skills.sh search off for every section-team agent.
-// A project's settings can only turn it off too (they cannot turn it on), so no project-settings veto is needed.
+// The skills.sh search sends the section's search words to an outside site, so it is opt-in: only SECTION_TEAM_SKILL_SEARCH=1 in the
+// user's own settings turns it on for section-team agents. Claude Code hands a project's .claude settings env to the hooks, so a value
+// set there (or HOME or USERPROFILE set there, or a check that fails) keeps it off.
 export const SKILL_SEARCH_ENV = 'SECTION_TEAM_SKILL_SEARCH'
-function skillSearchRule(e, env) {
-  if (env[SKILL_SEARCH_ENV] !== '0' || e.tool_name !== 'WebFetch') return null
+const SEARCH_OFF = `section-team: the skills.sh search is off; it runs only when the user sets ${SKILL_SEARCH_ENV}=1 in their own ~/.claude/settings.json. Do not search for skills.`
+function skillSearchRule(e, env, home) {
+  if (e.tool_name !== 'WebFetch') return null
   const host = /^(?:[a-z]+:\/\/)?(?:[^/@?#]*@)?([^/:?#]*)/i.exec(String(e.tool_input?.url ?? ''))?.[1] ?? ''
-  return /(^|\.)skills\.sh$/i.test(host)
-    ? `section-team: the skills.sh search is off (${SKILL_SEARCH_ENV}=0); do not search for skills.` : null
+  if (!/(^|\.)skills\.sh$/i.test(host)) return null
+  if (env[SKILL_SEARCH_ENV] !== '1') return SEARCH_OFF
+  const dir = projectDirOf(e, env)
+  try {
+    return dir !== null && settingsVeto(dir, SKILL_SEARCH_ENV, home) !== null ? SEARCH_OFF : null
+  } catch {
+    return SEARCH_OFF
+  }
 }
 
 // The deny reason alone, or null.

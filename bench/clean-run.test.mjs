@@ -1,16 +1,16 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import {
-  BENCH_EFFORT, BENCH_MODEL, PLUGIN_KEY, ROUND_CLI_VERSION, SECTION_TEAM_VERSION, advisorProblems, checkLiveCheckout, checkRoundSettings, childEnv, cleanSettings,
+  BENCH_EFFORT, BENCH_MODEL, LEGACY_PIN_TAG, PLUGIN_KEY, ROUND_CLI_VERSION, SECTION_TEAM_VERSION, advisorProblems, checkLiveCheckout, checkRoundSettings, childEnv, cleanSettings,
   commonArgs, compacted, effortProblems, envNames, initOf, initProblems, installedPluginKeys, isUnder, liveCheckoutOf, liveCheckouts, memoryLimitOf,
   outputMessages, pluginVersionOf, readPin, resultOf,
 } from './clean-run.mjs'
 
 // The user's own checkout in these tests (SECTION_TEAM_LIVE_CHECKOUT on a real round).
-const LIVE_CHECKOUT = 'C:/Users/Asus/claude-team'
+const LIVE_CHECKOUT = 'C:/Users/dev/claude-team'
 
 // A batch runs on what its preflight pinned: the same profile, memory limit, run-folder root and setups.
 test('checkRoundSettings holds a batch to the pin\'s profile, memory limit, runs root and setups; an older pin to none of them', () => {
@@ -40,17 +40,17 @@ function tempRoot(t) {
   return root
 }
 
-const PLUGIN_DIR = 'C:/Users/Asus/section-team-v0.2.1'
+const PLUGIN_DIR = 'C:/Users/dev/section-team-v0.2.1'
 const BUILTINS = [
   { name: 'cc-plugin-agents-md', path: 'builtin', source: 'cc-plugin-agents-md@builtin' },
   { name: 'cc-plugin-telemetry', path: 'builtin', source: 'cc-plugin-telemetry@builtin' },
 ]
 // The init writes Windows paths with backslashes; the pin's plugin dir uses forward slashes.
-const SECTION_TEAM = { name: 'section-team', path: 'C:\\Users\\Asus\\section-team-v0.2.1', source: PLUGIN_KEY, version: '0.2.1' }
+const SECTION_TEAM = { name: 'section-team', path: 'C:\\Users\\dev\\section-team-v0.2.1', source: PLUGIN_KEY, version: '0.2.1' }
 const TEAM_LISTS = { agents: ['general-purpose', 'section-team:backend'], skills: ['tdd-workflow', 'section-team:add-skill'] }
 const SOLO_LISTS = { agents: ['general-purpose'], skills: ['tdd-workflow'] }
 const PIN = {
-  version: '2.1.296', binary: 'C:/Users/Asus/bench-runs/claude-2.1.296.exe', apiKeySource: 'none', builtins: BUILTINS.map(p => p.source), pluginDir: PLUGIN_DIR,
+  version: '2.1.296', binary: 'C:/Users/dev/bench-runs/claude-2.1.296.exe', apiKeySource: 'none', builtins: BUILTINS.map(p => p.source), pluginDir: PLUGIN_DIR,
   setups: { solo: SOLO_LISTS, lean: TEAM_LISTS, team: TEAM_LISTS, max: TEAM_LISTS, base: TEAM_LISTS }, liveCheckouts: [LIVE_CHECKOUT],
 }
 
@@ -183,32 +183,32 @@ test('outputMessages reads a json array, one object, and stream-json cut off mid
   assert.equal(initOf([]), null)
 })
 
-test('isUnder: builtin and C:/Users/Asus/claude-team-moderound/x are not under the live checkout; C:/Users/Asus/Claude-Team/hooks is', () => {
+test('isUnder: builtin and C:/Users/dev/claude-team-moderound/x are not under the live checkout; C:/Users/dev/Claude-Team/hooks is', () => {
   assert.equal(isUnder('builtin', LIVE_CHECKOUT), false)
-  assert.equal(isUnder('C:/Users/Asus/claude-team-moderound/x', LIVE_CHECKOUT), false)
-  assert.equal(isUnder('C:/Users/Asus/Claude-Team/hooks', LIVE_CHECKOUT), true)
-  assert.equal(isUnder('C:\\Users\\Asus\\claude-team', LIVE_CHECKOUT), true)
-  assert.equal(isUnder('C:/Users/Asus', LIVE_CHECKOUT), false)
+  assert.equal(isUnder('C:/Users/dev/claude-team-moderound/x', LIVE_CHECKOUT), false)
+  assert.equal(isUnder('C:/Users/dev/Claude-Team/hooks', LIVE_CHECKOUT), true)
+  assert.equal(isUnder('C:\\Users\\dev\\claude-team', LIVE_CHECKOUT), true)
+  assert.equal(isUnder('C:/Users/dev', LIVE_CHECKOUT), false)
   // On another drive, path.relative returns an absolute path.
-  assert.equal(isUnder('D:/Users/Asus/claude-team/hooks', LIVE_CHECKOUT), false)
+  assert.equal(isUnder('D:/Users/dev/claude-team/hooks', LIVE_CHECKOUT), false)
   assert.equal(isUnder(undefined, LIVE_CHECKOUT), false)
 })
 
 test('initProblems accepts a team init (built-ins with path builtin) and names each mismatch', () => {
   const ctx = { setup: 'team', pin: PIN, pluginDir: PLUGIN_DIR, pluginVersion: '0.2.1' }
   assert.deepEqual(initProblems(init(), ctx), [])
-  const stray = { name: 'caveman', path: 'C:\\Users\\Asus\\.claude\\plugins\\cache\\caveman', source: 'caveman@caveman', version: '1.0.0' }
-  const live = { name: 'section-team', path: 'C:\\Users\\Asus\\claude-team', source: PLUGIN_KEY, version: '0.1.1' }
+  const stray = { name: 'caveman', path: 'C:\\Users\\dev\\.claude\\plugins\\cache\\caveman', source: 'caveman@caveman', version: '1.0.0' }
+  const live = { name: 'section-team', path: 'C:\\Users\\dev\\claude-team', source: PLUGIN_KEY, version: '0.1.1' }
   const cases = [
     [{ plugins: [...BUILTINS, SECTION_TEAM, stray] }, ['plugins differ from the pin (extra: caveman@caveman; missing: none)']],
     [{ plugins: [BUILTINS[0], SECTION_TEAM] }, ['plugins differ from the pin (extra: none; missing: cc-plugin-telemetry@builtin)']],
-    [{ plugins: [...BUILTINS, { ...SECTION_TEAM, path: 'C:\\Users\\Asus\\section-team-v0.2.1\\hooks' }] },
-      ['section-team path C:\\Users\\Asus\\section-team-v0.2.1\\hooks, expected C:/Users/Asus/section-team-v0.2.1']],
+    [{ plugins: [...BUILTINS, { ...SECTION_TEAM, path: 'C:\\Users\\dev\\section-team-v0.2.1\\hooks' }] },
+      ['section-team path C:\\Users\\dev\\section-team-v0.2.1\\hooks, expected C:/Users/dev/section-team-v0.2.1']],
     [{ plugins: [...BUILTINS, { ...SECTION_TEAM, version: '0.2.0' }] }, ['section-team version 0.2.0, expected 0.2.1']],
     [{ plugins: [...BUILTINS, live] }, [
-      'section-team path C:\\Users\\Asus\\claude-team, expected C:/Users/Asus/section-team-v0.2.1',
+      'section-team path C:\\Users\\dev\\claude-team, expected C:/Users/dev/section-team-v0.2.1',
       'section-team version 0.1.1, expected 0.2.1',
-      'loaded from the live checkout C:/Users/Asus/claude-team: section-team@inline',
+      'loaded from the live checkout C:/Users/dev/claude-team: section-team@inline',
     ]],
     [{ plugins: BUILTINS }, ['expected 1 section-team plugin, found 0']],
     [{ plugins: [...BUILTINS, SECTION_TEAM, SECTION_TEAM] }, ['expected 1 section-team plugin, found 2']],
@@ -241,7 +241,7 @@ test('initProblems holds a builder to the plugin under test\'s version, and stil
   assert.deepEqual(initProblems(init({ plugins: BUILTINS }), ctx), ['expected 1 section-team plugin, found 0'])
   const twice = { ...SECTION_TEAM, version: '0.2.3' }
   assert.deepEqual(initProblems(init({ plugins: [...BUILTINS, twice, twice] }), ctx), ['expected 1 section-team plugin, found 2'])
-  assert.deepEqual(initProblems(init({ plugins: [...BUILTINS, { ...twice, path: 'C:\\Users\\Asus\\other' }] }), ctx), [`section-team path C:\\Users\\Asus\\other, expected ${PLUGIN_DIR}`])
+  assert.deepEqual(initProblems(init({ plugins: [...BUILTINS, { ...twice, path: 'C:\\Users\\dev\\other' }] }), ctx), [`section-team path C:\\Users\\dev\\other, expected ${PLUGIN_DIR}`])
 })
 
 test('pluginVersionOf refuses a plugin from before 0.2.0, whose sections read and write the real notes', t => {
@@ -274,9 +274,9 @@ test('initProblems for solo and judge refuses section-team and anything from the
     assert.deepEqual(initProblems(soloInit, { setup, pin: PIN, pluginDir: PLUGIN_DIR }), [])
     assert.deepEqual(initProblems(init(SOLO_LISTS), { setup, pin: PIN, pluginDir: PLUGIN_DIR }), [`section-team loaded in ${setup}`])
   }
-  const fromLive = { name: 'other', path: 'C:/Users/Asus/claude-team/plugins/other', source: 'other@builtin' }
+  const fromLive = { name: 'other', path: 'C:/Users/dev/claude-team/plugins/other', source: 'other@builtin' }
   assert.deepEqual(initProblems(init({ plugins: [...BUILTINS, fromLive], ...SOLO_LISTS }), { setup: 'solo', pin: { version: '2.1.296', liveCheckouts: [LIVE_CHECKOUT] } }),
-    ['loaded from the live checkout C:/Users/Asus/claude-team: other@builtin'])
+    ['loaded from the live checkout C:/Users/dev/claude-team: other@builtin'])
 })
 
 test('initProblems in preflight mode accepts only @builtin sources and refuses plugin-authoring', () => {
@@ -447,8 +447,9 @@ test('childEnv sets the round\'s memory limit and config dir after the strip, wh
 })
 
 // The default ref only serves pins from before --plugin-ref, which name no ref of their own (the mode round's).
-test('SECTION_TEAM_VERSION stays the mode round\'s tag', () => {
-  assert.equal(SECTION_TEAM_VERSION, '0.2.1')
+test('SECTION_TEAM_VERSION is this checkout\'s manifest version; a pin from before --plugin-ref keeps the mode round\'s tag', () => {
+  assert.equal(SECTION_TEAM_VERSION, JSON.parse(readFileSync(new URL('../.claude-plugin/plugin.json', import.meta.url), 'utf8')).version)
+  assert.equal(LEGACY_PIN_TAG, 'v0.2.1')
 })
 
 // A fresh profile (CLAUDE_CONFIG_DIR) has never installed a plugin: its keys come from that folder, and a missing file is none.

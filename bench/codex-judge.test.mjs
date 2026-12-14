@@ -238,7 +238,7 @@ test('an attempt whose logged commands name a blind key is unusable and re-asked
   const { setDir, logDir } = caseSet(t, ['case-01'])
   const { run, calls } = fakeCodex([
     ({ last, events }) => {
-      events([command('cat C:/Users/Asus/claude-team-moderound/bench/results/external-key-mo.json'), message('done')])
+      events([command('cat C:/Users/dev/claude-team-moderound/bench/results/external-key-mo.json'), message('done')])
       writeFileSync(last, fenced(GOOD))
       return { status: 0 }
     },
@@ -260,7 +260,7 @@ test('an attempt whose logged commands name a blind key is unusable and re-asked
 test('a peeking attempt that exits with an error stops the run without using an attempt', t => {
   const { setDir, logDir } = caseSet(t, ['case-01'])
   const peeking = fakeCodex([({ last, events }) => {
-    events([command('type C:\\Users\\Asus\\claude-team-moderound\\bench\\results\\blind-key-mo.json')])
+    events([command('type C:\\Users\\dev\\claude-team-moderound\\bench\\results\\blind-key-mo.json')])
     writeFileSync(last, fenced(GOOD))
     return { status: 1 }
   }])

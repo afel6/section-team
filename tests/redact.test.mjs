@@ -239,3 +239,49 @@ test('the YAML pattern stays linear on a long line', () => {
   redact(`password: ${'a'.repeat(200000)}`)
   assert.ok(Date.now() - start < 5000)
 })
+
+// Made-up values, split so no scanner reads them as real keys.
+const JWT = fake('eyJ', 'hbGciOiJIUzI1NiJ9', '.', 'eyJzdWIiOiJGQUtFIn0', '.', 'ZmFrZXNpZ25hdHVyZQ')
+const STRIPE_RESTRICTED_LIVE = fake('rk_', 'live_', 'FAKEFAKEFAKEFAKE0000')
+const STRIPE_RESTRICTED_TEST = fake('rk_', 'test_', 'FAKEFAKEFAKEFAKE0000')
+const AWS_SECRET_VALUE = fake('FAKE', 'fakeFAKEfake', '/', 'FAKEfakeFAKEfake+', 'EXAM12')
+
+test('JWTs, Stripe restricted keys and AWS secret access keys are redacted; look-alikes stay', () => {
+  assert.equal(AWS_SECRET_VALUE.length, 40)
+  assert.equal(redact(`token ${JWT} here`), 'token [redacted] here')
+  assert.equal(redact(`{"id_token": 1, "jwt": "${JWT}"}`), '{"id_token": 1, "jwt": "[redacted]"}')
+  assert.equal(redact(`${STRIPE_RESTRICTED_LIVE} and ${STRIPE_RESTRICTED_TEST} and ${STRIPE_LIVE}`), '[redacted] and [redacted] and [redacted]')
+  for (const [text, want] of [
+    [`aws_secret_access_key = ${AWS_SECRET_VALUE}`, 'aws_secret_access_key = [redacted]'],
+    [`AWS_SECRET_ACCESS_KEY=${AWS_SECRET_VALUE}`, 'AWS_SECRET_ACCESS_KEY=[redacted]'],
+    [`set it: aws_secret_access_key: ${AWS_SECRET_VALUE} then run`, 'set it: aws_secret_access_key: [redacted] then run'],
+    [`"aws_secret_access_key" : "${AWS_SECRET_VALUE}"`, '"aws_secret_access_key" : "[redacted]"'],
+  ]) assert.equal(redact(text), want, text)
+  const same = 'the eyJ prefix starts a JWT; eyJhbGciOi.short.x stays\nrk_live_ alone\naws_secret_access_key = <your key>\naws_secret_access_key = $AWS_SECRET'
+  assert.equal(redact(same), same)
+})
+
+test('a password in prose or on a config line is redacted; plain words, short values and placeholders stay', () => {
+  for (const [text, want] of [
+    ['my password is hunter2, thanks', 'my password is [redacted], thanks'],
+    ['The Password is "correct horse battery"', 'The Password is [redacted]'],
+    ['login with password: Tr0ub4dor&3 then go', 'login with password: [redacted] then go'],
+    ['set passwd=s3cretValue', 'set passwd=[redacted]'],
+    ['passwd = s3cretValue', 'passwd = [redacted]'],
+    ['user admin, pwd: Fake-Pass-42.', 'user admin, pwd: [redacted].'],
+    ['the pwd is fakePW123', 'the pwd is [redacted]'],
+  ]) assert.equal(redact(text), want, text)
+  const same = [
+    'the password is required', 'Rules: the password: must be at least 12 characters', 'ADMIN_PASSWORD is 12 to 200 code units', 'PWD=/home/x',
+    'password: ${DB_PASSWORD}', 'password is <password>', 'password: [redacted]', 'bypass: true', 'passwords: none',
+  ].join('\n')
+  assert.equal(redact(same), same)
+})
+
+test('the prose password pattern stays linear on a long line', () => {
+  const start = Date.now()
+  redact(`password${' '.repeat(100000)}is`)
+  redact(`${'password is '.repeat(20000)}`)
+  redact(`aws_secret_access_key${' '.repeat(100000)}=`)
+  assert.ok(Date.now() - start < 5000)
+})

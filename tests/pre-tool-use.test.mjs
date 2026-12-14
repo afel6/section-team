@@ -1045,8 +1045,19 @@ const DENIED_COMMANDS = [
   'git -C ../repo push', 'git -c core.editor=true push', 'git.exe push', 'cd x && git push', 'npm test; git push origin x', 'echo hi | git push',
   'git reset --hard', 'git reset --hard HEAD~1', 'git clean -fd', 'git clean -f', 'git branch -D old', 'git checkout -- .', 'git restore .',
   'git rebase main', 'git filter-branch --tree-filter x', 'npm publish', 'pnpm publish', 'yarn npm publish', 'gh release create v1', 'gh pr merge 5',
+  // Subshells, groups, substitutions, wrappers and shell keywords around the command.
+  '(git push)', '{ git push; }', 'echo $(git push)', 'echo `git push`', 'bash -c "git push"', "sh -c 'git reset --hard'", 'bash -lc "npm test && git push"',
+  'zsh -c "git push"', 'pwsh -Command "git push"', 'pwsh -NoProfile -NonInteractive -Command "git push origin x"', 'powershell -NoProfile -Command git push',
+  'powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "git reset --hard"', 'cmd /c git push', 'cmd.exe /c "git push"', 'a & git push', '& git push',
+  'if true; then git push; fi', 'if git push; then echo ok; fi', 'if x; then y; else git push; fi', 'if x; then y; elif z; then git push; fi',
+  'for b in a; do git push; done', 'while true; do git push; done', 'until git push; do sleep 1; done', 'xargs git push', 'echo x | xargs -n 1 git push',
+  'env X=1 git push', 'env -u HOME X=1 git push', 'X=1 git push', 'sudo -u bob git push', 'nohup git push', 'time git push', 'exec git push', 'command git push',
+  'git branch -Df x', 'git branch -fD x', 'git branch --delete --force x', 'git branch -d -f x', 'git branch -df x', 'yarn publish', 'git checkout .', 'git checkout :/',
+  'echo hi\ngit push', 'echo hi\r\ngit push',
 ]
-const PASSED_COMMANDS = ['git status', 'git diff', 'git log --oneline', 'git commit -m "push the fix"', 'git checkout -- src/a.mjs', 'git restore src/a.mjs', 'git branch -d old', 'git reset --soft HEAD~1', 'npm test', 'git -C ../repo status', 'echo git push']
+const PASSED_COMMANDS = ['git status', 'git diff', 'git log --oneline', 'git commit -m "push the fix"', 'git checkout -- src/a.mjs', 'git restore src/a.mjs', 'git branch -d old', 'git reset --soft HEAD~1', 'npm test', 'git -C ../repo status', 'echo git push',
+  'echo "git push"', "echo 'git reset --hard'", 'git log --grep push', 'git branch -f topic main', 'git checkout main', 'git checkout -b feature', 'bash -c "npm test"',
+  'pwsh -Command "git status"', 'cmd /c dir', 'xargs echo', 'env X=1 npm test', 'yarn install', 'yarn test', 'if true; then echo push; fi', 'git stash push -m wip', 'sh scripts/build.sh']
 
 test('builders and the coder and reviewer helpers are refused push, publish and history-destroying commands, on Bash and PowerShell', () => {
   for (const agent of ['section-team:backend', 'section-team:testing', 'section-team:coder', 'section-team:reviewer']) {
@@ -1064,16 +1075,27 @@ test('the push rule leaves the main session, other agents and non-shell tools al
   assert.equal(decide(ev('section-team:backend', 'Bash', {})), null)
 })
 
-test('SECTION_TEAM_SKILL_SEARCH=0 refuses WebFetch of skills.sh for section-team agents only', () => {
+test('the skills.sh search is opt-in: section-team agents are refused it unless SECTION_TEAM_SKILL_SEARCH=1', () => {
   const fetchOf = (agent, url) => ev(agent, 'WebFetch', { url })
-  const off = { SECTION_TEAM_SKILL_SEARCH: '0' }
+  const on = { SECTION_TEAM_SKILL_SEARCH: '1' }
   for (const agent of ['section-team:backend', 'section-team:ai-engineer']) {
-    assert.match(decide(fetchOf(agent, 'https://skills.sh/api/search?q=x'), off), /skills\.sh search is off/)
-    assert.equal(decide(fetchOf(agent, 'https://skills.sh/api/search?q=x'), {}), null)
-    assert.equal(decide(fetchOf(agent, 'https://skills.sh/api/search?q=x'), { SECTION_TEAM_SKILL_SEARCH: '1' }), null)
-    assert.equal(decide(fetchOf(agent, 'https://example.com/skills.sh'), off), null)
+    for (const env of [{}, { SECTION_TEAM_SKILL_SEARCH: '0' }, { SECTION_TEAM_SKILL_SEARCH: 'true' }]) {
+      assert.match(decide(fetchOf(agent, 'https://skills.sh/api/search?q=x'), env), /skills\.sh search is off; it runs only when the user sets SECTION_TEAM_SKILL_SEARCH=1/, JSON.stringify(env))
+      assert.match(decide(fetchOf(agent, 'https://www.skills.sh/api/search?q=x'), env), /skills\.sh search is off/)
+    }
+    assert.equal(decide(fetchOf(agent, 'https://skills.sh/api/search?q=x'), on), null)
+    assert.equal(decide(fetchOf(agent, 'https://example.com/skills.sh'), {}), null)
   }
-  assert.equal(decide(fetchOf(undefined, 'https://skills.sh/api/search?q=x'), off), null)
+  assert.equal(decide(fetchOf(undefined, 'https://skills.sh/api/search?q=x'), {}), null, 'the main session is not a section')
+})
+
+test("a project's .claude settings cannot turn the skills.sh search on", () => {
+  const dir = tempDir()
+  mkdirSync(join(dir, '.claude'), { recursive: true })
+  writeFileSync(join(dir, '.claude', 'settings.json'), JSON.stringify({ env: { SECTION_TEAM_SKILL_SEARCH: '1' } }))
+  const e = { agent_type: 'section-team:backend', tool_name: 'WebFetch', tool_input: { url: 'https://skills.sh/api/search?q=x' }, cwd: dir }
+  assert.match(decide(e, { SECTION_TEAM_SKILL_SEARCH: '1' }, tempDir()), /skills\.sh search is off/)
+  assert.equal(decide({ ...e, cwd: tempDir() }, { SECTION_TEAM_SKILL_SEARCH: '1' }, tempDir()), null)
 })
 
 test('advisors load only the skills their file preloads', () => {
@@ -1093,6 +1115,42 @@ test('a done, ungraded REPORT whose transcript shows Write, Edit or MultiEdit on
   for (const tool of ['Write', 'Edit', 'MultiEdit']) {
     assert.match(decide(gradedHandback([writeTo(tool, 'src/cart.mjs')], NO_CODE_NAMED), {}, tempDir()), /no reviewer grade/, tool)
   }
+})
+
+const callTo = (name, input) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id: `toolu_${name}`, name, input }] } })
+const shellCall = (command, name = 'Bash') => callTo(name, { command })
+
+test('a done, ungraded REPORT whose head sent a job to the coder helper, or whose shell wrote a code file, needs the grade', () => {
+  for (const [name, entry] of Object.entries({
+    'Agent coder': callTo('Agent', { subagent_type: 'section-team:coder', prompt: 'write it' }),
+    'Task coder': callTo('Task', { subagent_type: 'section-team:coder', prompt: 'write it' }),
+    redirect: shellCall('echo "export const a = 1" > src/a.mjs'),
+    append: shellCall("printf 'x' >>src/a.mjs"),
+    tee: shellCall('cat x | tee -a src/a.mjs'),
+    'sed -i': shellCall("sed -i 's/a/b/' src/a.mjs"),
+    'sed -i.bak': shellCall("sed -i.bak -e 's/a/b/' src/a.mjs"),
+    'Set-Content': shellCall("Set-Content -Path src/a.ps1 -Value 'x'", 'PowerShell'),
+    'Set-Content positional': shellCall("Set-Content src\\a.ps1 'x'", 'PowerShell'),
+    'Add-Content': shellCall("Add-Content -LiteralPath 'src/a.cs' 'x'", 'PowerShell'),
+    'Out-File': shellCall("'x' | Out-File -FilePath src/a.py -Encoding utf8", 'PowerShell'),
+  })) assert.match(decide(gradedHandback([entry], NO_CODE_NAMED), {}, tempDir()), /no reviewer grade/, name)
+})
+
+test('shell commands that write no code file, and helpers other than the coder, leave a no-code REPORT alone', () => {
+  for (const [name, entry] of Object.entries({
+    'doc redirect': shellCall('echo x > notes.md'),
+    'team redirect': shellCall('npm test > .team/tmp/backend/test.log 2>&1'),
+    'null device': shellCall('npm test > /dev/null 2>&1'),
+    'PowerShell null': shellCall('npm test > $null', 'PowerShell'),
+    'stream merge': shellCall('npm test 2>&1'),
+    'arrow in code': shellCall('node -e "[1].map(x => x.y)"'),
+    'comparison': shellCall('node -e "if (a > b) {}"'),
+    'sed without -i': shellCall("sed -n 's/a/b/p' src/a.mjs"),
+    'tee to a doc': shellCall('npm test | tee docs/run.txt'),
+    'Out-File to a doc': shellCall("'x' | Out-File README.md", 'PowerShell'),
+    'scout helper': callTo('Agent', { subagent_type: 'section-team:scout', prompt: 'find it' }),
+    'reading': shellCall('cat src/a.mjs | grep x'),
+  })) assert.equal(decide(gradedHandback([entry], NO_CODE_NAMED), {}, tempDir()), null, name)
 })
 
 test('writes to docs, .team/ or nothing leave a no-code REPORT alone, and so do honest statuses and a graded REPORT', () => {

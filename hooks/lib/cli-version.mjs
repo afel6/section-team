@@ -1,9 +1,10 @@
 import { execFileSync } from 'node:child_process'
-import { basename } from 'node:path'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { basename, dirname } from 'node:path'
 
 // The Claude Code versions this plugin's hooks and board were tested on (the first release below it needed, the last one checked).
 export const TESTED_MIN = '2.1.318'
-export const TESTED_MAX = '2.1.335'
+export const TESTED_MAX = '2.1.345'
 
 const SEMVER = /\b(\d+)\.(\d+)\.(\d+)\b/
 const parts = v => SEMVER.exec(v)?.slice(1, 4).map(Number) ?? null
@@ -16,6 +17,22 @@ export function driftLine(version) {
   if (v === null) return null
   const outside = compare(v, parts(TESTED_MIN)) < 0 || compare(v, parts(TESTED_MAX)) > 0
   return outside ? `Claude Code ${v.join('.')} is outside the range section-team was tested on (${TESTED_MIN} to ${TESTED_MAX}); hooks or the Team Board may misbehave` : null
+}
+
+// driftLine at most once per Claude Code version: file keeps the version last told, so later sessions on it say nothing.
+// A file that cannot be read or written costs nothing but a repeat of the line.
+export function driftLineOnce(version, file) {
+  const line = driftLine(version)
+  if (line === null) return null
+  const v = parts(version).join('.')
+  try {
+    if (readFileSync(file, 'utf8').trim() === v) return null
+  } catch { /* no record yet */ }
+  try {
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, v)
+  } catch { /* told again next session */ }
+  return line
 }
 
 // The running Claude Code's version, or null. The hook input and the environment carry none, so: CLAUDE_CODE_EXECPATH (set by Claude Code

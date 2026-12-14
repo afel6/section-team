@@ -208,7 +208,7 @@ function judgedModeRound(t) {
   r.hand('case-02', JSON.stringify({ A: scores(7), B: scores(8), ranking: ['B', 'A'] }))
   return r
 }
-const CODEX = { name: 'Codex', heldOut: 'hocx', round: 'mocx', set: 'C:/Users/Asus/codex-judge-mo' }
+const CODEX = { name: 'Codex', heldOut: 'hocx', round: 'mocx', set: 'C:/Users/dev/codex-judge-mo' }
 
 // Spec: each held-out check is recorded before any mode-round outside verdict is imported.
 test('importRound refuses a mode-round import that no outside judge names, or before its held-out check, and writes no verdicts', t => {

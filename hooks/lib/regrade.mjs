@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
-import { BUILDER_IDS, PASS_OVERALL, changesFiles, extractReport, parseReport } from './report.mjs'
+import { GATES, readMode } from './mode.mjs'
+import { BUILDER_IDS, changesFiles, extractReport, parseReport } from './report.mjs'
 
 // Saved section REPORTs are <root>/.team/reports/<date>/<HHMMSS>-<id>[-<n>].md.
 const REPORT_NAME = /^(\d{6})-([a-z-]+?)(?:-(\d{1,3}))?\.md$/
@@ -27,14 +28,16 @@ function reportsSince(root, sinceFile) {
   return found.sort((a, b) => (a.order < b.order ? -1 : 1)).map(({ id, file }) => ({ id, report: parseReport(extractReport(readFileSync(file, 'utf8'))) }))
 }
 
-// A testing REPORT that did not pass: partial, or done under the pass mark.
-const failingReview = ({ id, report }) => id === 'testing' && (report.status === 'partial' || (report.status === 'done' && report.quality !== null && report.quality < PASS_OVERALL))
-const passingReview = ({ id, report }) => id === 'testing' && !failingReview({ id, report }) && !['blocked', 'ungraded'].includes(report.status)
+// A testing REPORT that did not pass: partial, or done under the mode's pass mark.
+const failing = passOverall => ({ id, report }) => id === 'testing' && (report.status === 'partial' || (report.status === 'done' && report.quality !== null && report.quality < passOverall))
 const isFix = ({ id, report }) => id !== 'testing' && changesFiles(report.changed)
 
 // The one line for the user when a failing final review (a testing REPORT) is followed by builder fixes and no later passing testing
-// REPORT, since the previous summary; null otherwise. It reads only the saved REPORTs and never refuses anything.
-export function regradeLine(root, lastSummary = null) {
+// REPORT, since the previous summary; null otherwise. passOverall is the project mode's pass mark (Balanced 8, Max 9).
+// It reads only the saved REPORTs and never refuses anything.
+export function regradeLine(root, lastSummary = null, passOverall = GATES[readMode(root).mode].passOverall) {
+  const failingReview = failing(passOverall)
+  const passingReview = review => review.id === 'testing' && !failingReview(review) && !['blocked', 'ungraded'].includes(review.report.status)
   const reports = reportsSince(root, lastSummary)
   const failed = reports.findLastIndex(failingReview)
   if (failed < 0) return null

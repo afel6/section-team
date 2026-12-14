@@ -40,6 +40,8 @@ export function world(on: On, now = 0) {
     // Where the session is, whether git finds a repository there and its root, and the files on disk by path (a path holding text is a file,
     // the folders above it exist); denyModeRead refuses reading any mode.json, denyNamesRead any section-team/names.json.
     cwd: PROJECT, projectRoot: PROJECT, gitExit: 0, gitRoot: PROJECT, disk: {} as Record<string, string>, denyModeRead: undefined as string | undefined,
+    // A git layout other than <repo>/.git (a git dir kept elsewhere, a submodule): the common dir git names, and the checkout's top folder.
+    gitCommon: undefined as string | undefined, gitTop: undefined as string | undefined,
     denyNamesRead: undefined as string | undefined,
     holdModeRead: undefined as Promise<void> | undefined,
     descriptions: {} as Record<string, string | undefined>, toasts: [] as string[] }
@@ -71,7 +73,9 @@ export function world(on: On, now = 0) {
   on('turn.complete', async (_$, e) => ({ text: e.answer }))
   on('process.run', async (_$, e) => {
     seen.runs.push({ argv: e.argv, timeoutMs: e.init?.timeoutMs })
-    const stdout = seen.gitExit === 0 ? `${seen.gitRoot}/.git\n` : ''
+    // --show-toplevel gives gitTop (else gitRoot); --git-common-dir gives gitCommon, else <gitRoot>/.git.
+    const answer = e.argv.includes('--show-toplevel') ? seen.gitTop ?? seen.gitRoot : seen.gitCommon ?? `${seen.gitRoot}/.git`
+    const stdout = seen.gitExit === 0 ? `${answer}\n` : ''
     return { value: { exitCode: seen.gitExit, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
   })
   on('command.register', async (_$, e) => {

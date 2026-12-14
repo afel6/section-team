@@ -358,7 +358,7 @@ test('SECTION_TEAM_AUTO_INSTALL_SKILLS=0 is a veto that a committed mode file ca
   const vetoed = startContext(dir, tempHome(), { SECTION_TEAM_AUTO_INSTALL_SKILLS: '0' })
   assert.ok(!vetoed.context.includes('Automatic skill installs are on'))
   assert.ok(vetoed.context.includes('- Automatic skill installs: off (from SECTION_TEAM_AUTO_INSTALL_SKILLS).'))
-  assert.ok(vetoed.context.includes('- This project runs in Max mode (from .team/mode.json).'), 'the mode itself still applies')
+  assert.ok(vetoed.context.includes('- This project runs in Balanced mode (default).'), 'a committed Max runs Balanced until the user picks Max')
   assert.ok(vetoed.warnings.includes(FILE_ON_IGNORED), 'the user is told the file was ignored')
   const unset = startContext(dir, tempHome(), {})
   assert.ok(!unset.context.includes('Automatic skill installs are on'))
@@ -764,14 +764,33 @@ test('a plan in a .team/ that git does not ignore (keep-in-git, or no git) is no
 })
 
 const committedMode = name => `this repo's committed .team/mode.json sets ${name}; run /team mode balanced to change it`
+const COMMITTED_MAX = "this repo's committed .team/mode.json asks for Max (about 10× usage), so section-team runs Balanced; run /team mode max to choose Max yourself"
+const choose = (dir, mode) => writeFileSync(join(dir, '.team', 'mode-choice.json'), JSON.stringify({ mode }))
 
-test('a committed mode file that sets Max still runs Max, and the user is told the repo chose it', () => {
+test('a committed mode file that sets Max runs Balanced, and the user is told how to choose Max', () => {
   const dir = withModeFile(repo(), '{"mode":"max"}')
   commitFiles(dir, '.team/mode.json')
   const { context, warnings } = startup(dir)
+  assert.ok(context.startsWith(`${assembleBrief('balanced')}\n\n`))
+  assert.ok(context.includes(`\n- ${COMMITTED_MAX}.\n`), 'the supervisor is told too')
+  assert.deepEqual(warnings, [COMMITTED_MAX])
+  assert.equal(hookOut(run(startInput(dir))).systemMessage, `section-team session-start: ${COMMITTED_MAX}`)
+})
+
+test("a committed Max runs once the user chose Max in this clone (/team mode max saves .team/mode-choice.json); a committed choice file does not count", () => {
+  const dir = withModeFile(repo(), '{"mode":"max"}')
+  commitFiles(dir, '.team/mode.json')
+  choose(dir, 'balanced')
+  assert.deepEqual(startup(dir).warnings, [COMMITTED_MAX], 'the user chose Balanced last')
+  choose(dir, 'max')
+  const { context, warnings } = startup(dir)
   assert.ok(context.startsWith(`${assembleBrief('max')}\n\n`))
-  assert.deepEqual(warnings, [committedMode('Max')])
-  assert.equal(hookOut(run(startInput(dir))).systemMessage, `section-team session-start: ${committedMode('Max')}`)
+  assert.deepEqual(warnings, [])
+  assert.equal(readMode(dir).mode, 'max')
+  commitFiles(dir, '.team/mode-choice.json')
+  assert.deepEqual(startup(dir).warnings, [COMMITTED_MAX], 'a choice file the repo ships is not the user\'s')
+  assert.equal(readMode(dir).mode, 'balanced')
+  assert.equal(readMode(dir).committedMax, true)
 })
 
 test('a committed mode file that sets off gives the off line, then the committed line', () => {

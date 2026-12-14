@@ -135,7 +135,7 @@ const PLAN = isAdvisor => isAdvisor
   : `Plan your part (tasks, files, order) before you hand anything out. Keep it in your own context. ${CONTRACT_NOW}`
 
 // Sections find skills they lack but never install one: an install runs an unreviewed repo, so it goes through the user and add-skill.
-const SKILL_SEARCH = "If no listed or installed skill fits a need, search the open skills directory read-only: WebFetch `https://skills.sh/api/search?q=<words>`. If a hook refuses that fetch, the user has turned the search off: skip it. Never run `npx skills` and never install anything. Put a fitting result with about 1,000+ installs from a known source on your REPORT's Next line as `Suggested skill: <id> (<installs> installs) — <why>`."
+const SKILL_SEARCH = "If no listed or installed skill fits a need, search the open skills directory read-only: WebFetch `https://skills.sh/api/search?q=<words>`. The search runs only when the user set SECTION_TEAM_SKILL_SEARCH=1: a hook refuses the fetch otherwise, and then you skip it. Never run `npx skills` and never install anything. Put a fitting result with about 1,000+ installs from a known source on your REPORT's Next line as `Suggested skill: <id> (<installs> installs) — <why>`."
 
 const loadSkills = (core, goTo) => [
   'Read the goal, files, skills to use, definition of done, who to coordinate with and the ids of the awake sections.',

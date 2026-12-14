@@ -8,7 +8,7 @@
   "plugins": [
     {
       "name": "section-team",
-      "description": "Turns each Claude Code session into a supervisor that hands every job to Opus specialist agents (frontend, backend, testing and more) where a builder's done hand-back of changed code needs a passing Opus reviewer grade (a code-review gate, best effort), with saved reports and a live Team Board. Costs about 7x plain Claude Code in Balanced and 10x in Max; /team mode off turns it off for one project.",
+      "description": "Turns each Claude Code session into a supervisor that hands every job to Opus specialist agents (frontend, backend, testing and more) where a builder's done hand-back of changed code needs a passing Opus reviewer grade (a code-review gate, best effort), with saved reports and a live Team Board. Costs about 7x plain Claude Code in Balanced on average (12-14x on multi-area work) and 10x in Max; /team mode off turns it off for one project.",
       "source": "./",
       "category": "development"
     }

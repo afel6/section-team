@@ -15,10 +15,10 @@
 // rebuild-heldout: a fresh held-out case set for one judge, as c5ba259 wrote it, from the existing external-key-ho.json.
 // check: c5ba259's held-out rule for an imported judge, written once to results/outside-check-ho-<as>.json, and
 //   refused once that judge's mode-round verdicts are imported.
-// Usage: node bench/external-judge.mjs prepare --round=mo --out=C:/Users/Asus/codex-judge-mo
-//        node bench/external-judge.mjs copy --from=C:/Users/Asus/codex-judge-mo --to=C:/Users/Asus/ag-judge-mo
-//        node bench/external-judge.mjs import --round=mo --out=C:/Users/Asus/codex-judge-mo --as=mocx
-//        node bench/external-judge.mjs rebuild-heldout --out=C:/Users/Asus/codex-judge-ho2
+// Usage: node bench/external-judge.mjs prepare --round=mo --out=C:/Users/dev/codex-judge-mo
+//        node bench/external-judge.mjs copy --from=C:/Users/dev/codex-judge-mo --to=C:/Users/dev/ag-judge-mo
+//        node bench/external-judge.mjs import --round=mo --out=C:/Users/dev/codex-judge-mo --as=mocx
+//        node bench/external-judge.mjs rebuild-heldout --out=C:/Users/dev/codex-judge-ho2
 //        node bench/external-judge.mjs check --as=hocx
 import { randomInt } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'

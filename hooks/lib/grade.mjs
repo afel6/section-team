@@ -100,15 +100,52 @@ export function gradeCheck(e, quality, gate) {
 }
 
 const WRITE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit'])
+const SHELL_TOOLS = new Set(['Bash', 'PowerShell'])
 const DOC_PATH = /(?:\.(?:md|mdx|txt|rst|adoc)$|(?:^|[\\/])(?:docs|\.team)[\\/])/i
+const isCodeFile = path => typeof path === 'string' && !DOC_PATH.test(path)
 
-// Whether the section's own transcript shows a Write, Edit or MultiEdit on a file that is no doc (not .md, .txt and the like, not under
-// docs/ or .team/): true or false, or null when the transcript cannot be read. For a REPORT whose Changed line names no code.
+// A shell write's target counts when it looks like a file path (a dot or a slash, not a number) and is no null device.
+const pathLike = w => /[./\\]/.test(w) && !/^[\d.]+$/.test(w) && !/^(?:\/dev\/null|\$null|nul)$/i.test(w)
+const unquote = w => w.replace(/^["']+|["']+$/g, '')
+// A > or >> redirect and its target; => and -> are arrows, and >&1 names a stream.
+const REDIRECT = /(?<![-=])>>?[ \t]*([^\s;&|<>()`]+)/g
+const WRITE_VERB = /^(?:tee|sed|set-content|add-content|out-file)$/i
+const PS_PATH_FLAG = /^-(?:path|literalpath|filepath)$/i
+
+// The files a shell command writes, as far as its text says: redirects, tee, sed -i (its last word), and PowerShell's Set-Content,
+// Add-Content and Out-File (the -Path, -LiteralPath or -FilePath value, else the first word that is no flag).
+// ponytail: a text heuristic; a script, an interpreter's own file calls or a quoted path with spaces is not seen.
+function shellTargets(command) {
+  const targets = [...command.matchAll(REDIRECT)].map(m => m[1])
+  for (const segment of command.split(/[;&|\r\n]+/)) {
+    const words = segment.trim().split(/\s+/).map(unquote)
+    const at = words.findIndex(w => WRITE_VERB.test(w))
+    if (at < 0) continue
+    const verb = words[at].toLowerCase()
+    const rest = words.slice(at + 1)
+    if (verb === 'tee') targets.push(...rest.filter(w => !w.startsWith('-')))
+    else if (verb === 'sed') targets.push(...(rest.some(w => /^-[A-Za-z]*i|^--in-place/.test(w)) ? rest.slice(-1) : []))
+    else {
+      const flag = rest.findIndex(w => PS_PATH_FLAG.test(w))
+      targets.push(flag >= 0 ? rest[flag + 1] : rest.find(w => !w.startsWith('-')))
+    }
+  }
+  return targets.filter(w => typeof w === 'string').map(unquote)
+}
+
+// A call that writes code: Write, Edit or MultiEdit on a file that is no doc, a job for the section-team coder helper, or a Bash or
+// PowerShell command that writes a file that is no doc.
+const writesCode = part => (WRITE_TOOLS.has(part.name) && isCodeFile(part.input?.file_path))
+  || ((part.name === 'Agent' || part.name === 'Task') && /coder$/.test(String(part.input?.subagent_type ?? '')))
+  || (SHELL_TOOLS.has(part.name) && typeof part.input?.command === 'string' && shellTargets(part.input.command).some(t => pathLike(t) && isCodeFile(t)))
+
+// Whether the section's own transcript shows it wrote code (writesCode; a doc is .md, .txt and the like, or under docs/ or .team/):
+// true or false, or null when the transcript cannot be read. For a REPORT whose Changed line names no code.
 export function wroteCode(e) {
   const base = subagentBase(e, e?.agent_id)
   const rows = base === null ? null : transcriptEntries(`${base}.jsonl`)
   if (rows === null) return null
-  const wrote = rows.entries.some(entry => toolUsesOf(entry).some(part => WRITE_TOOLS.has(part.name) && typeof part.input?.file_path === 'string' && !DOC_PATH.test(part.input.file_path)))
+  const wrote = rows.entries.some(entry => toolUsesOf(entry).some(writesCode))
   return wrote ? true : rows.skipped > 0 ? null : false
 }
 

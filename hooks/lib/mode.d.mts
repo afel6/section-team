@@ -6,6 +6,7 @@ export const DEFAULT_MODE: string
 export const OFF_MODE: string
 export const MODE_LABELS: Readonly<Record<string, string>>
 export const MODE_FILE: string
+export const CHOICE_FILE: string
 export const NOT_FOLDER: string
 export type ParsedMode = {
   mode: string

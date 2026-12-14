@@ -3,7 +3,7 @@ import type { EngineInterface, Register, Timer } from 'claude-code'
 import type { BoardCard, BoardData, ChatCard, ChatsData, Mode, SessionState, SessionStatus } from '../types'
 import { boardModel, emptyBoard, formatTokens, latestReportFiles, sectionUsage, stripLine } from './board-model.mjs'
 import { isHarnessFrame } from './lib/frames.mjs'
-import { DEFAULT_MODE, MODE_FILE, modeName, OFF_MODE, parseModeFile, serializeMode } from './lib/mode.mjs'
+import { CHOICE_FILE, DEFAULT_MODE, MODE_FILE, modeName, OFF_MODE, parseModeFile, serializeMode } from './lib/mode.mjs'
 import { applyName, DEFAULT_NAMES, listNames, namesFile, NO_HOME_LINE, NOT_READ_LINE, parseNames, serializeNames, UNREADABLE_LINE, unread } from './lib/names.mjs'
 import { applyLook, DEFAULT_LOOK, describeLook, lookFile, NO_HOME_LOOK, NOT_VALID_LOOK, parseLook, serializeLook } from './lib/look.mjs'
 import { parseReport, PREFIX } from './lib/report.mjs'
@@ -35,11 +35,17 @@ const cardWidth = (columns: number) => Math.max(18, Math.floor(columns / (column
 const pad = (n: number) => String(n).padStart(2, '0')
 const today = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 
-// The git main root, as the command hooks find it; outside git, the session's project root, never the folder the session moved to.
+// The root by the command hooks' rule (paths.mjs projectRoot): the folder above the git common dir when that is a .git folder; in any
+// other git layout (a git dir kept elsewhere, a submodule) the checkout's top folder; outside git, the session's project root, never
+// the folder the session moved to.
 async function findRoot($: EngineInterface, cwd: string, sessionRoot: string): Promise<string> {
-  const result = await $.process.run(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd, timeoutMs: GIT_TIMEOUT_MS }).catch(() => undefined)
-  const common = result?.exitCode === 0 ? result.stdout.trim() : ''
-  return /[\\/]\.git$/.test(common) ? common.replace(/[\\/]\.git$/, '') : sessionRoot
+  const git = async (...args: string[]) => {
+    const result = await $.process.run(['git', 'rev-parse', ...args], { cwd, timeoutMs: GIT_TIMEOUT_MS }).catch(() => undefined)
+    return result?.exitCode === 0 ? result.stdout.trim() : ''
+  }
+  const common = await git('--path-format=absolute', '--git-common-dir')
+  if (/[\\/]\.git$/.test(common)) return common.replace(/[\\/]\.git$/, '')
+  return (common === '' ? '' : await git('--show-toplevel')) || sessionRoot
 }
 
 // The one root the board's reports, the strip and /team mode use. A /cd or a host's directory change raises no event, so each use
@@ -79,6 +85,8 @@ async function setMode($: EngineInterface, ctx: Ctx, mode: string): Promise<stri
     fromOff = parseModeFile(previous).off === true
     // $.fs has no rename, so this save is not atomic: a write cut off midway reads as Balanced with a problem line, as bad JSON does.
     await $.fs.write(`${root}/${MODE_FILE}`, serializeMode(previous, mode))
+    // The user's own pick, which a committed Max needs before the hooks run it (readMode in lib/mode.mjs).
+    await $.fs.write(`${root}/${CHOICE_FILE}`, JSON.stringify({ mode }))
   } catch (error) {
     return saveFailedLine(error)
   }

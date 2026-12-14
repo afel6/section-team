@@ -26,22 +26,22 @@ const readJson = file => JSON.parse(readFileSync(file, 'utf8'))
 const filesUnder = dir => readdirSync(dir, { recursive: true, withFileTypes: true })
   .filter(e => e.isFile()).map(e => join(e.parentPath, e.name).slice(dir.length + 1).replaceAll('\\', '/')).sort()
 
-const PLUGIN_DIR = 'C:/Users/Asus/section-team-v0.2.1'
+const PLUGIN_DIR = 'C:/Users/dev/section-team-v0.2.1'
 const BUILTINS = [
   { name: 'cc-plugin-agents-md', path: 'builtin', source: 'cc-plugin-agents-md@builtin' },
   { name: 'cc-plugin-telemetry', path: 'builtin', source: 'cc-plugin-telemetry@builtin' },
 ]
-const SECTION_TEAM = { name: 'section-team', path: 'C:\\Users\\Asus\\section-team-v0.2.1', source: PLUGIN_KEY, version: '0.2.1' }
+const SECTION_TEAM = { name: 'section-team', path: 'C:\\Users\\dev\\section-team-v0.2.1', source: PLUGIN_KEY, version: '0.2.1' }
 const TEAM_LISTS = { agents: ['general-purpose', 'section-team:backend'], skills: ['tdd-workflow', 'section-team:add-skill'] }
 const SOLO_LISTS = { agents: ['general-purpose'], skills: ['tdd-workflow'] }
 const PIN = {
-  binary: 'C:/Users/Asus/bench-runs/claude-2.1.296.exe', version: '2.1.296', apiKeySource: 'none', builtins: BUILTINS.map(p => p.source),
+  binary: 'C:/Users/dev/bench-runs/claude-2.1.296.exe', version: '2.1.296', apiKeySource: 'none', builtins: BUILTINS.map(p => p.source),
   pluginDir: PLUGIN_DIR, setups: { solo: SOLO_LISTS, lean: TEAM_LISTS, team: TEAM_LISTS, max: TEAM_LISTS },
 }
 const CTX = { pin: PIN, installedKeys: ['a@market'], pluginDir: PLUGIN_DIR, pluginVersion: '0.2.1', pluginCommit: 'c0ffee1' }
 const LEAN = { id: 'h4-lean-mo-r1', task: 'h4', cond: 'lean-mo', base: 'lean', rep: 1 }
 const SOLO = { id: 'h4-solo-mo-r1', task: 'h4', cond: 'solo-mo', base: 'solo', rep: 1 }
-const RUN_DIR = 'C:/Users/Asus/bench-runs/h4-0123abcd'
+const RUN_DIR = 'C:/Users/dev/bench-runs/h4-0123abcd'
 const ENV = childEnv({ PATH: 'C:/bin', ANTHROPIC_API_KEY: 'test-key' }, { pluginDir: PLUGIN_DIR })
 
 // A lean init as Claude Code 2.1.296 writes it (stream-json's first line), with any fields replaced.
@@ -108,14 +108,14 @@ test('classifyEnd: timeout, crash, no result, usage and rate limits, other API f
 })
 
 test('projectDirFor turns every character of the run folder other than a letter or digit into a dash', () => {
-  assert.equal(projectDirFor(RUN_DIR, 'C:/home'), join('C:/home', '.claude', 'projects', 'C--Users-Asus-bench-runs-h4-0123abcd'))
-  assert.equal(projectDirFor('C:\\Users\\Asus\\bench-runs\\h4-0123abcd', 'C:/home'), projectDirFor(RUN_DIR, 'C:/home'))
+  assert.equal(projectDirFor(RUN_DIR, 'C:/home'), join('C:/home', '.claude', 'projects', 'C--Users-dev-bench-runs-h4-0123abcd'))
+  assert.equal(projectDirFor('C:\\Users\\dev\\bench-runs\\h4-0123abcd', 'C:/home'), projectDirFor(RUN_DIR, 'C:/home'))
 })
 
 test('archiveAttempt moves the earlier results and project folder into attempt-1, then attempt-2', t => {
   const root = tempRoot(t)
   const outDir = join(root, 'results', 'h4-lean-mo-r1')
-  const projectDir = join(root, 'projects', 'C--Users-Asus-bench-runs-h4-0123abcd')
+  const projectDir = join(root, 'projects', 'C--Users-dev-bench-runs-h4-0123abcd')
   assert.equal(archiveAttempt(outDir, projectDir), null, 'a first attempt has nothing to move')
   assert.ok(!existsSync(outDir), 'and creates nothing')
   assert.equal(nextAttempt(outDir), 1)
@@ -128,7 +128,7 @@ test('archiveAttempt moves the earlier results and project folder into attempt-1
   assert.equal(archiveAttempt(outDir, projectDir), join(outDir, 'attempt-1'))
   assert.deepEqual(readdirSync(outDir).sort(), ['attempt-1', 'attempts.json'])
   assert.deepEqual(filesUnder(join(outDir, 'attempt-1')), [
-    'C--Users-Asus-bench-runs-h4-0123abcd/memory/MEMORY.md', 'C--Users-Asus-bench-runs-h4-0123abcd/sid-1.jsonl',
+    'C--Users-dev-bench-runs-h4-0123abcd/memory/MEMORY.md', 'C--Users-dev-bench-runs-h4-0123abcd/sid-1.jsonl',
     'evidence/sid-1.jsonl', 'raw.json', 'run.json', 'section-memory/section-team-backend/a.md', 'session.json',
   ])
   assert.ok(!existsSync(projectDir), 'the next attempt starts with no transcripts or auto-memory of this one')

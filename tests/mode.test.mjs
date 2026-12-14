@@ -26,11 +26,12 @@ test('modes, the default and the picker labels are exact', () => {
   assert.deepEqual(MODES, ['balanced', 'max'])
   assert.equal(DEFAULT_MODE, 'balanced')
   assert.deepEqual(MODE_LABELS, {
-    balanced: 'Balanced · ~7× usage',
+    balanced: 'Balanced · ~7× avg, 12–14× multi-area',
     max: 'Max · ~10× usage',
   })
-  // Code points checked apart from the literals: a middle dot and a multiplication sign.
-  for (const mode of MODES) assert.deepEqual(nonAscii(MODE_LABELS[mode]), [0xb7, 0xd7])
+  // Code points checked apart from the literals: a middle dot and a multiplication sign, and in Balanced an en dash and a second sign.
+  assert.deepEqual(nonAscii(MODE_LABELS.balanced), [0xb7, 0xd7, 0x2013, 0xd7])
+  assert.deepEqual(nonAscii(MODE_LABELS.max), [0xb7, 0xd7])
 })
 
 test('gate values per mode are exact', () => {

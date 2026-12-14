@@ -35,7 +35,7 @@ import { fileURLToPath } from 'node:url'
 import { MODE_FILE, serializeMode } from '../hooks/lib/mode.mjs'
 import { isMainModule } from '../hooks/lib/paths.mjs'
 import {
-  SECTION_TEAM_VERSION, checkLiveCheckout, checkRoundSettings, checkRunsRoot, childEnv, claudeListing, cleanSettings, commonArgs, initOf, installedPluginKeys,
+  LEGACY_PIN_TAG, SECTION_TEAM_VERSION, checkLiveCheckout, checkRoundSettings, checkRunsRoot, childEnv, claudeListing, cleanSettings, commonArgs, initOf, installedPluginKeys,
   liveCheckoutOf, memoryLimitOf, outputMessages, pluginVersionOf, readPin, sha256Of,
 } from './clean-run.mjs'
 import {
@@ -243,10 +243,10 @@ export function checkPin(plugin, pin) {
 }
 
 // What a batch's worktree must match: ref is the commit its pin recorded, so a branch that moves after the preflight stops
-// nothing, and name the pin's ref, which is what the user passed; a pin from before --plugin-ref has only the default tag.
+// nothing, and name the pin's ref, which is what the user passed; a pin from before --plugin-ref has only the mode round's tag.
 // A --plugin-ref (or for the base arm --base-ref, flag) that is not the pin's stops the batch.
 export function pinnedTarget(pin, passed = '', flag = '--plugin-ref') {
-  const name = pin.pluginRef ?? DEFAULT_PLUGIN_REF
+  const name = pin.pluginRef ?? LEGACY_PIN_TAG
   if (passed !== '' && passed !== name) throw new Error(`${flag}=${passed} is not the ref the round pinned: pass ${flag}=${name} or leave it out`)
   return { ref: pin.pluginCommit ?? name, name }
 }
