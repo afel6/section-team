@@ -231,7 +231,8 @@ test('the handback gate lets graded, partial, blocked, docs-only, advisor and re
   assert.equal(decide(handback('section-team:backend', REPORT_WITH('ungraded — no Agent tool', 'src/api.mjs', null))), null)
   assert.equal(decide(handback('section-team:docs', REPORT_WITH('done', 'README.md', 'n/a (no code)'))), null)
   assert.equal(decide(handback('section-team:ai-engineer', REPORT_WITH('done', 'src/api.mjs', null))), null)
-  assert.equal(decide(ev('section-team:backend', 'SubagentHandback', { message: 'no report here' })), null)
+  assert.equal(decide(ev('section-team:ai-engineer', 'SubagentHandback', { message: 'no report here' })), null)
+  assert.equal(decide(ev('section-team:coder', 'SubagentHandback', { message: 'no report here' })), null)
   assert.equal(decide(ev(undefined, 'SubagentHandback', { message: REPORT_WITH('done', 'src/api.mjs', null) })), null)
 })
 
@@ -251,7 +252,15 @@ test('a builder hand-back that claims done with more than 1200 characters above 
   // Measured on LF text, trimmed: CRLF line ends and blank space around the head do not count.
   assert.equal(decide(withHead('section-team:testing', `\r\n  ${'x'.repeat(600)}\r\n${'y'.repeat(599)}  \r\n`, GRADED)), null)
   assert.equal(decide(withHead('section-team:ai-engineer', 'x'.repeat(5000), REPORT_WITH('done', 'none', 'n/a (no code)'))), null)
-  assert.equal(decide(ev('section-team:backend', 'SubagentHandback', { message: 'x'.repeat(5000) })), null)
+  assert.equal(decide(ev('section-team:ai-engineer', 'SubagentHandback', { message: 'x'.repeat(5000) })), null)
+})
+
+test('a builder hand-back with no REPORT block is refused with one line asking for it; advisors and helpers are not', () => {
+  for (const id of ['backend', 'testing', 'docs', 'mobile']) {
+    assert.match(decide(ev('section-team:' + id, 'SubagentHandback', { message: 'no report here' })), /no `## REPORT` block/, id)
+    assert.equal(decide(ev('section-team:' + id, 'SubagentHandback', { message: 'no report here' })).includes('\n'), false)
+  }
+  for (const id of ['ai-engineer', 'data-scientist', 'plan-advisor', 'coder', 'scout', 'reviewer']) assert.equal(decide(ev('section-team:' + id, 'SubagentHandback', { message: 'no report here' })), null, id)
 })
 
 test('a section may not start a helper in the background on purpose, and an Agent tool without that option is never blocked', () => {
@@ -1074,4 +1083,29 @@ test('advisors load only the skills their file preloads', () => {
   assert.match(decide(skill('data-scientist', 'claude-api')), /preloads/)
   assert.match(decide(skill('plan-advisor', 'x')), /preloads/)
   assert.equal(decide(skill('backend', 'anything')), null)
+})
+
+// A done REPORT with no grade whose Changed line names no code: the transcript's own writes decide.
+const writeTo = (name, file_path) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id: `toolu_${name}`, name, input: { file_path } }] } })
+const NO_CODE_NAMED = REPORT_WITH('done', 'the cart endpoint', null)
+
+test('a done, ungraded REPORT whose transcript shows Write, Edit or MultiEdit on a non-doc file needs the grade, whatever its Changed line says', () => {
+  for (const tool of ['Write', 'Edit', 'MultiEdit']) {
+    assert.match(decide(gradedHandback([writeTo(tool, 'src/cart.mjs')], NO_CODE_NAMED), {}, tempDir()), /no reviewer grade/, tool)
+  }
+})
+
+test('writes to docs, .team/ or nothing leave a no-code REPORT alone, and so do honest statuses and a graded REPORT', () => {
+  for (const entries of [[readCall], [writeTo('Write', 'README.md')], [writeTo('Edit', 'docs/api.html')], [writeTo('Write', '.team/notes/a.json')], [writeTo('Write', 'notes.txt')]]) {
+    assert.equal(decide(gradedHandback(entries, NO_CODE_NAMED), {}, tempDir()), null)
+  }
+  assert.equal(decide(gradedHandback([writeTo('Write', 'src/cart.mjs')], REPORT_WITH('partial', 'the cart endpoint', null)), {}, tempDir()), null)
+  assert.equal(decide(gradedHandback([writeTo('Write', 'src/cart.mjs')], REPORT_WITH('done', 'the cart endpoint', '9/10 (reviewer, 0 fix rounds)')), {}, tempDir()), null, 'a graded REPORT is not this rule')
+})
+
+test('a transcript that cannot be read leaves a no-code REPORT through with the unread notice, never a refusal', () => {
+  const e = { ...handbackIn(projectWith(null), NO_CODE_NAMED), agent_id: 'gone', session_id: 'sid-9', transcript_path: join(tempDir(), 'sid-9.jsonl') }
+  const verdict = check(e, {}, tempDir())
+  assert.equal(verdict.reason, null)
+  assert.match(verdict.notice, /could not read the section's transcript/)
 })

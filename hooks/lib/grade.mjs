@@ -99,5 +99,18 @@ export function gradeCheck(e, quality, gate) {
   return rows === null ? UNREAD_HANDBACK : refusal(rows.entries, quality, gate, rows.skipped)
 }
 
+const WRITE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit'])
+const DOC_PATH = /(?:\.(?:md|mdx|txt|rst|adoc)$|(?:^|[\\/])(?:docs|\.team)[\\/])/i
+
+// Whether the section's own transcript shows a Write, Edit or MultiEdit on a file that is no doc (not .md, .txt and the like, not under
+// docs/ or .team/): true or false, or null when the transcript cannot be read. For a REPORT whose Changed line names no code.
+export function wroteCode(e) {
+  const base = subagentBase(e, e?.agent_id)
+  const rows = base === null ? null : transcriptEntries(`${base}.jsonl`)
+  if (rows === null) return null
+  const wrote = rows.entries.some(entry => toolUsesOf(entry).some(part => WRITE_TOOLS.has(part.name) && typeof part.input?.file_path === 'string' && !DOC_PATH.test(part.input.file_path)))
+  return wrote ? true : rows.skipped > 0 ? null : false
+}
+
 // The refusal alone, or null.
 export const gradeRule = (e, quality, gate) => gradeCheck(e, quality, gate).reason

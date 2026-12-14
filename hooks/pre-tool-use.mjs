@@ -5,8 +5,8 @@ import { homedir, totalmem } from 'node:os'
 import nodePath from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ADVISOR_HELPERS, ADVISOR_IDS, BUILDER_IDS, HONEST_STATUSES, PREFIX, claimsDoneWithCode, extractReport, failsGate, needsGate, parseReport, reportHead, sectionIdFromType } from './lib/report.mjs'
-import { gradeCheck } from './lib/grade.mjs'
-import { ALLOW, headContextCheck } from './lib/head-context.mjs'
+import { gradeCheck, wroteCode } from './lib/grade.mjs'
+import { ALLOW, headContextCheck, unread } from './lib/head-context.mjs'
 import { DEFAULT_MODE, GATES, activeMode, readMode } from './lib/mode.mjs'
 import { FRESH_MS, LIMIT_VAR, MB, limitBytes, listerCommand, parseTable, sessionRoot } from './lib/memory-guard.mjs'
 import { isSessionId, modeRecordDir, readRecord } from './lib/mode-record.mjs'
@@ -69,6 +69,9 @@ const LONG_HEAD_REASON = `section-team: your hand-back has more than ${HANDBACK_
 
 const refuse = reason => ({ reason, notice: null })
 
+const NO_REPORT_REASON = 'section-team: your hand-back has no `## REPORT` block, so it cannot be handed back yet. End with your REPORT block (Status: done, partial, blocked or ungraded) and nothing after it.'
+const UNREAD_HANDBACK_NOTE = unread('hand-back')
+
 // The clean-code gate, enforced where the REPORT leaves the section: a code REPORT that is ungraded, claims done under the mode's pass mark,
 // claims a grade its own transcript does not back, or claims done while the reviewer scored an item under the mode's item minimum is refused.
 // A hand-back that claims done with a long text above its REPORT is refused first; partial, blocked and ungraded stay the
@@ -77,12 +80,18 @@ function handbackGate(id, e, env, home) {
   if (e.tool_name !== 'SubagentHandback' || !BUILDER_IDS.includes(id)) return null
   const message = e.tool_input?.message
   const block = extractReport(message)
-  if (!block) return null
+  if (!block) return refuse(NO_REPORT_REASON)
   const report = parseReport(block)
   if (!HONEST_STATUSES.includes(report.status) && reportHead(message).length > HANDBACK_HEAD_MAX) return refuse(LONG_HEAD_REASON)
   const gate = projectGate(e, env, home)
   const gradeAll = gate.gradeAll === true
   if (needsGate(report, gradeAll)) return refuse(gateReasons(gate).ungraded)
+  // A done claim with no grade whose Changed line names no code: the section's own transcript says whether it wrote some.
+  if (!HONEST_STATUSES.includes(report.status) && report.quality === null && !claimsDoneWithCode(report, gradeAll)) {
+    const wrote = wroteCode(e)
+    if (wrote === null) return UNREAD_HANDBACK_NOTE
+    if (wrote) return refuse(gateReasons(gate).ungraded)
+  }
   if (failsGate(report, gate.passOverall, gradeAll)) return refuse(gateReasons(gate).failing)
   return claimsDoneWithCode(report, gradeAll) ? gradeCheck(e, report.quality, gate) : ALLOW
 }
