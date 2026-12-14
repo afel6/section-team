@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ORDER, SEATED, WALK_MS, LOOKS, MOTIONS, FLOOR, officeSvg, officeAlt, creatureSvg, wanderPoints } from '../hooks/office.mjs'
+import { ORDER, SEATED, WALK_MS, PALETTES, LOOKS, MOTIONS, FLOOR, officeSvg, officeAlt, creatureSvg, wanderPoints } from '../hooks/office.mjs'
 import { CREW } from '../hooks/creatures.mjs'
 
 // WCAG contrast ratio between two #RRGGBB colours.
@@ -15,11 +15,13 @@ const contrast = (a, b) => {
 
 const NOW = 100000
 const WALK = '.wk1{animation:wk1 2.2s ease-in-out -1s both}'
-const worst = (state = 'running') => officeSvg({
+// Every builder in one state with the longest name, all mid-walk: arriving at the desk, or leaving it (free, so a lively office
+// also wanders).
+const worst = (state = 'running', { look = 'night', motion = 'calm', kind = 'arrive' } = {}) => officeSvg({
   states: Object.fromEntries(ORDER.map(id => [id, state])),
   names: Object.fromEntries(ORDER.map(id => [id, 'ABCDEFGHIJKL'])),
-  moves: Object.fromEntries(ORDER.map(id => [id, { kind: 'arrive', at: NOW - 1000 }])),
-  now: NOW,
+  moves: Object.fromEntries(ORDER.map(id => [id, { kind, at: NOW - 1000 }])),
+  now: NOW, look, motion,
 })
 
 test('exports', () => {
@@ -171,12 +173,7 @@ test('a walking creature flies inside its walk', () => {
 })
 
 test('the yellow office with ten flights fits the limit and stays plain vector', () => {
-  const src = officeSvg({
-    states: Object.fromEntries(ORDER.map(id => [id, 'problem'])),
-    names: Object.fromEntries(ORDER.map(id => [id, 'ABCDEFGHIJKL'])),
-    moves: Object.fromEntries(ORDER.map(id => [id, { kind: 'arrive', at: NOW - 1000 }])),
-    now: NOW, look: 'yellow',
-  })
+  const src = worst('problem', { look: 'yellow' })
   assert.ok(src.length < 131072)
   assert.doesNotMatch(src, /url\(|href|data:|<image|\|NaN|undefined|\son\w+=|<script/)
   assert.doesNotMatch(src, /&(?!amp;|lt;|gt;|quot;)/)
@@ -229,6 +226,9 @@ test('each creature has its own wander, seeded by its desk, so a redraw never mo
   assert.equal(officeSvg({ ...MIXED, motion: 'lively' }), officeSvg({ ...MIXED, motion: 'lively' }))
 })
 
+// How many elements are open at index i of an SVG source: 1 means a direct child of the root svg.
+const depthAt = (src, i) => [...src.slice(0, i).matchAll(/<(\/?)[a-zA-Z][^>]*?(\/?)>/g)].reduce((d, m) => (m[1] ? d - 1 : m[2] ? d : d + 1), 0)
+
 test('the hover zones lie under the crew, cover the room, and turn each creature\'s eyes', () => {
   for (const look of LOOKS) {
     const src = officeSvg({ ...MIXED, look })
@@ -238,6 +238,9 @@ test('the hover zones lie under the crew, cover the room, and turn each creature
     const firstZone = src.indexOf('<rect class="z0"')
     const crew = src.indexOf('<g class="crew">')
     assert.ok(firstZone > src.indexOf('</style>') && firstZone < crew, 'zones after the room, before the crew')
+    // Siblings of the crew right under the svg, so the ~ rules reach it: a wrapper around the zones would break the eyes.
+    for (let k = 0; k < 12; k++) assert.equal(depthAt(src, src.indexOf(`<rect class="z${k}"`)), 1, `z${k}`)
+    assert.equal(depthAt(src, crew), 1, 'crew')
     assert.ok(src.indexOf('id="fl0"') > crew, 'creatures inside the crew')
     assert.equal(src.split('class="cr-eye"').length - 1, 10)
     ORDER.forEach((_, i) => assert.equal(src.split(`~.crew #fl${i} .cr-eye{transform:translate(`).length - 1, 12, `fl${i}`))
@@ -272,6 +275,34 @@ test('hovering a creature hops it, pops a heart and names it in a tooltip', () =
   assert.ok(odd.includes('<title>Moss (backend) is asleep. Click to fling.</title>') && !odd.includes('<b>'))
 })
 
+// The desks' front (#B07C52), the largest desk face a focus ring crosses. Their top (#D9A877) is lighter: no one colour reaches 3:1
+// against both it and the night wall, so the night ring is light and passes the wall, the rug and the desk front.
+const DESK_FRONT = '#B07C52'
+
+test('each look draws its own focus ring, at least 3:1 against its wall, its rug and the desks', () => {
+  for (const look of LOOKS) {
+    const src = officeSvg({ ...MIXED, look })
+    const ring = /\.grab:focus-visible\{outline:2px solid (#[0-9A-F]{6});outline-offset:2px\}/.exec(src)?.[1]
+    assert.equal(ring, PALETTES[look].ring, look)
+    for (const [what, colour] of [['wall', PALETTES[look].wall], ['rug', PALETTES[look].rug], ['desk', DESK_FRONT]]) {
+      assert.ok(contrast(ring, colour) >= 3, `${look} ring on ${what}: ${contrast(ring, colour).toFixed(2)}`)
+    }
+  }
+  assert.notEqual(PALETTES.night.ring, PALETTES.yellow.ring)
+})
+
+test('no hover or focus animation loops forever: the hop and the heart play twice', () => {
+  for (const motion of MOTIONS) {
+    const src = officeSvg({ ...MIXED, motion })
+    const css = src.slice(src.indexOf('<style>'), src.indexOf('</style>'))
+    const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(m => /:hover|:focus/.test(m[1]))
+    assert.ok(rules.length > 0)
+    for (const [, selector, body] of rules) assert.ok(!body.includes('infinite'), `${selector}{${body}}`)
+    assert.ok(css.includes('.grab:hover .hop,.grab:focus-visible .hop{animation:of-hop 1.3s ease-in-out 2}'))
+    assert.ok(css.includes('.grab:hover .joy,.grab:focus-visible .joy{animation:of-joy 1.3s ease-out 2}'))
+  }
+})
+
 test('reduced motion stops the wander, walks and hops, leaves the easter eggs only their fades, and keeps the picture', () => {
   for (const motion of MOTIONS) {
     const src = officeSvg({ ...MIXED, motion })
@@ -297,14 +328,13 @@ test('motion stays light: transform and opacity only, no filter, a layer only fo
 test('both looks, calm and lively, stay under 100,000 characters, at a typical board and at their worst', () => {
   for (const look of LOOKS) for (const motion of MOTIONS) {
     assert.ok(officeSvg({ ...MIXED, look, motion }).length < 100000, `${look} ${motion}`)
-    const all = officeSvg({
-      states: Object.fromEntries(ORDER.map(id => [id, 'problem'])),
-      names: Object.fromEntries(ORDER.map(id => [id, 'ABCDEFGHIJKL'])),
-      moves: Object.fromEntries(ORDER.map(id => [id, { kind: 'arrive', at: NOW - 1000 }])),
-      now: NOW, look, motion,
-    })
+    const all = worst('problem', { look, motion })
     assert.ok(all.length < 100000, `${look} ${motion} worst ${all.length}`)
     assert.ok(officeSvg({ now: NOW, look, motion }).length < 100000, `${look} ${motion} all free`)
+    // The heaviest lively board: every builder leaving its desk, so each carries both its walk and its wander.
+    const leaving = worst('asleep', { look, motion, kind: 'leave' })
+    if (motion === 'lively') ORDER.forEach((_, i) => assert.ok(leaving.includes(`.wk${i}{`) && leaving.includes(`.rm${i}{`), `wk${i} rm${i}`))
+    assert.ok(leaving.length < 100000, `${look} ${motion} all leaving ${leaving.length}`)
   }
 })
 
@@ -374,16 +404,9 @@ test('the toys sit over the hover zones and under the crew, so a click reaches t
   assert.ok(src.includes('.toy{cursor:pointer;'))
 })
 
-test('the lively office stays plain vector, with no script and no event attribute, under the Svg limit at its worst', () => {
+test('the lively office stays plain vector, with no script and no event attribute, at its worst', () => {
   for (const look of LOOKS) {
-    const src = officeSvg({
-      states: Object.fromEntries(ORDER.map(id => [id, 'problem'])),
-      names: Object.fromEntries(ORDER.map(id => [id, 'ABCDEFGHIJKL'])),
-      moves: Object.fromEntries(ORDER.map(id => [id, { kind: 'arrive', at: NOW - 1000 }])),
-      now: NOW, look, motion: 'lively',
-    })
-    assert.ok(src.length < 131072)
-    for (const free of [src, officeSvg({ now: NOW, look, motion: 'lively' })]) {
+    for (const free of [worst('problem', { look, motion: 'lively' }), worst('asleep', { look, motion: 'lively', kind: 'leave' }), officeSvg({ now: NOW, look, motion: 'lively' })]) {
       assert.doesNotMatch(free, /url\(|href|data:|<image|\\|NaN|undefined|\son\w+=|<script|indefinite|repeatCount/)
       assert.doesNotMatch(free, /&(?!amp;|lt;|gt;|quot;)/)
     }

@@ -28,12 +28,12 @@ const OFFICE_CSS = '.of-glow{animation:cr-glow 1.8s ease-in-out infinite}'
   // Poke and fling (fling.mjs): the flight's rotate centre is in room units, so its group keeps the view box, not its own box.
   + '.cr-svg .grab{cursor:grab;pointer-events:auto;transform-box:view-box;transform-origin:0 0}.cr-svg .grab:active{cursor:grabbing}'
   + '.squish{transform-origin:50% 100%;transition:transform .12s}.grab:active .squish{transform:scale(1.15,.82)}.grab:active .oops{opacity:1}'
-  // Hover or keyboard focus: a squash-and-stretch hop and a heart; a press holds the hop so the squish reads.
-  + '.grab:focus-visible{outline:2px solid #2563EB;outline-offset:2px}'
-  + '.hop{transform-origin:50% 100%}.grab:hover .hop,.grab:focus-visible .hop{animation:of-hop 1.3s ease-in-out infinite}.grab:active .hop{animation:none}'
+  // Hover or keyboard focus (its ring colour is the look's, ringCss): a squash-and-stretch hop and a heart, twice, so a creature
+  // left under the pointer settles; a press holds the hop so the squish reads.
+  + '.hop{transform-origin:50% 100%}.grab:hover .hop,.grab:focus-visible .hop{animation:of-hop 1.3s ease-in-out 2}.grab:active .hop{animation:none}'
   + '@keyframes of-hop{0%,72%,100%{transform:translateY(0) scale(1,1)}12%{transform:translateY(0) scale(1.1,.88)}'
   + '34%{transform:translateY(-15px) scale(.93,1.08)}52%{transform:translateY(0) scale(1.1,.9)}62%{transform:translateY(0) scale(.97,1.03)}}'
-  + '.joy{transform-origin:50% 100%}.grab:hover .joy,.grab:focus-visible .joy{animation:of-joy 1.3s ease-out infinite}'
+  + '.joy{transform-origin:50% 100%}.grab:hover .joy,.grab:focus-visible .joy{animation:of-joy 1.3s ease-out 2}'
   + '@keyframes of-joy{0%{opacity:0;transform:translateY(6px) scale(.5)}30%{opacity:1;transform:translateY(-6px) scale(1.15)}'
   + '70%{opacity:1;transform:translateY(-12px) scale(1)}100%{opacity:0;transform:translateY(-20px) scale(.9)}}'
   // Eyes ease toward the pointer's zone; only the groups that travel (wander rm, walk wk) get a layer of their own.
@@ -47,6 +47,8 @@ const OFFICE_CSS = '.of-glow{animation:cr-glow 1.8s ease-in-out infinite}'
 // A name outside the rules, or one holding a token the picture bans, draws the creature's default name.
 const nameOf = (names, id) => (typeof names[id] === 'string' && NAME_RE.test(names[id]) && !/href/i.test(names[id]) ? names[id] : CREW[id].name);
 // The clock's seconds hand, set to the real second so no rebuild restarts it.
+// The keyboard focus ring, in the look's ring colour: at least 3:1 against its wall, its rug and the desks' front (tests).
+const ringCss = (pal) => `.grab:focus-visible{outline:2px solid ${pal.ring};outline-offset:2px}`;
 const handCss = (now) => `.of-hand{transform-box:view-box;transform-origin:500px 35px;animation:cr-spin 60s linear infinite;animation-delay:-${r2((now / 1000) % 60)}s}`;
 const shape = (d, fill, extra = '') => `<path d="${d}" fill="${fill}"${extra}/>`;
 const line = (d, stroke, w, extra = '') => `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"${extra}/>`;
@@ -93,10 +95,10 @@ const seatBox = (section) => {
 };
 const homeBox = (i) => boxAt(homeSpot(i).x, homeSpot(i).feet);
 
-// The room's colours for each look; desks, chairs, props, plants and the clock keep theirs.
+// The room's colours for each look, and its focus ring's; desks, chairs, props, plants and the clock keep theirs.
 const PALETTES = {
-  night: { wall: '#2C3454', ceil: '#363F63', trim: '#232A45', plank: '#283050', frame: '#4B5683', sky: '#1C2747', stars: '#FDE68A', rug: '#3B4677', rugEdge: '#4A5690' },
-  yellow: { wall: '#FFE9A3', ceil: '#FFD966', trim: '#E8B53A', plank: '#F2D27C', frame: '#E0A82E', sky: '#9ED8FF', stars: '#FFFFFF', rug: '#B8691C', rugEdge: '#FFD966' },
+  night: { wall: '#2C3454', ceil: '#363F63', trim: '#232A45', plank: '#283050', frame: '#4B5683', sky: '#1C2747', stars: '#FDE68A', rug: '#3B4677', rugEdge: '#4A5690', ring: '#FEF9C3' },
+  yellow: { wall: '#FFE9A3', ceil: '#FFD966', trim: '#E8B53A', plank: '#F2D27C', frame: '#E0A82E', sky: '#9ED8FF', stars: '#FFFFFF', rug: '#B8691C', rugEdge: '#FFD966', ring: '#172554' },
 };
 const LOOKS = Object.keys(PALETTES);
 // How much the office moves on its own: calm (the default) only bobs in place; lively wanders and has easter eggs.
@@ -329,7 +331,7 @@ function officeSvg({ states = {}, names = {}, moves = {}, now: clock = 0, look =
   const corridor = plan.filter((p) => !p.inDeskLayer)
     .sort((a, b) => homeSpot(ORDER.indexOf(a.section)).feet - homeSpot(ORDER.indexOf(b.section)).feet)
     .map((p) => p.markup).join('');
-  const css = CREW_CSS + OFFICE_CSS + handCss(now) + plan.map((p) => p.css).join('');
+  const css = CREW_CSS + OFFICE_CSS + ringCss(pal) + handCss(now) + plan.map((p) => p.css).join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" class="cr-svg" width="${ROOM.w}" height="${ROOM.h}" viewBox="0 0 ${ROOM.w} ${ROOM.h}">`
     + `<style>${css}</style>${room(pal)}${zones()}${toys(lively)}<g class="crew">${rowLayer(0)}${corridor}${rowLayer(1)}</g></svg>`;
 }
@@ -343,4 +345,4 @@ function officeAlt({ states = {}, names = {} } = {}) {
     : `The office: ${seated.map(who).join(', ')} at their desks; ${free} free in the corridor.`;
 }
 
-export { ORDER, SEATED, WALK_MS, LOOKS, MOTIONS, FLOOR, officeSvg, officeAlt, creatureSvg, wanderPoints };
+export { ORDER, SEATED, WALK_MS, ROOM, PALETTES, LOOKS, MOTIONS, FLOOR, officeSvg, officeAlt, creatureSvg, wanderPoints };
