@@ -413,7 +413,7 @@ test('the README says only the saved long message is redacted, not REPORTs or th
 test('the README says an off project saves no report where git does not ignore .team/, and names a committed Max or off mode file', () => {
   assertIncludes(howSection('Modes in detail'), [
     'only where git ignores `.team/`; elsewhere nothing is saved and one line says so',
-    'A committed `.team/mode.json` that sets Max or off is named in one line at session start.',
+    'A committed `.team/mode.json` that sets off is named in one line at session start; one that sets Max runs Balanced, with one line, until you choose Max yourself with `/team mode max`.',
   ], 'Modes')
 })
 

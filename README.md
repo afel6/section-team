@@ -99,7 +99,7 @@ Lean, the third, was removed in 0.3.0 (a saved `lean` runs as Balanced, with one
 
 | Picker label | Usage behind the label | Reviewer gate |
 |---|---|---|
-| Balanced · ~7× usage | Round nx (reported, 9 runs per setup): v0.6.0-rc.1 at 7.26× plain Claude Code, three tiers weighted equally; estimated 7.48× with v0.5.1's h8 in place of the reverted L1. | Opus. Pass: overall at least 8, no item under 6. 2 fix rounds. |
+| Balanced · ~7× avg, 12–14× multi-area | Round nx (reported, 9 runs per setup): v0.6.0-rc.1 at 7.26× plain Claude Code, three tiers weighted equally; estimated 7.48× with v0.5.1's h8 in place of the reverted L1. | Opus. Pass: overall at least 8, no item under 6. 2 fix rounds. |
 | Max · ~10× usage | About 10× on 0.3.0-era rounds (up to 13.0× on the platform-sized p1 task), not re-measured for 0.6.0, which changes Max too ([Cost and value](#cost-and-value)). | Opus. Pass: overall at least 9, no item under 7. 2 fix rounds. |
 
 **Max** adds proof steps: tests first, probes, security reviews, two final reviews on multi-area work, a grade on every changed file ([in full](docs/how-it-works.md#max)).
@@ -128,7 +128,7 @@ Long sessions and multi-area platforms: [docs/long-sessions.md](docs/long-sessio
 - **Mode:** Balanced (the default), Max or off, per project in `.team/mode.json`.
 - **Solo:** the benchmark baseline, Claude Code with the plugin off ([which setup](#results)).
 - **Rounds:** p1 (a help-desk platform task, in twelve rounds), hq (tasks h5 to h7), fx (f1 to f3), nx (h8 to h10).
-- **Judges:** blind graders: Opus in the early rounds, then Codex and Fable (which also planned and reviewed some of the fixes it judged).
+- **Judges:** blind graders: Opus in the early rounds, then Codex and Fable (which also planned and reviewed some fixes it judged).
 
 ## Support
 [Open an issue](https://github.com/afel6/section-team/issues/new/choose) for bugs and questions. One person maintains the plugin, best effort, with a first reply within 7 days; vulnerabilities go by [SECURITY.md](SECURITY.md).

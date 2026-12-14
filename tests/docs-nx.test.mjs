@@ -87,7 +87,7 @@ test('the Results round nx paragraph names the setups, the judge, the bars, the 
 test('the Modes table labels Balanced from round nx and Max with the not re-measured text', () => {
   const modes = section('Modes')
   assertIncludes(modes, [
-    `| Balanced · ~${BALANCED}× usage | Round nx (reported, ${runsPerSetup('h8') + runsPerSetup('h9') + runsPerSetup('h10')} runs per setup): v0.6.0-rc.1 at ${times(c.equal.teamSolo)} plain Claude Code, three tiers weighted equally; estimated ${times(ESTIMATE)} with v0.5.1's h8 in place of the reverted L1. |`,
+    `| Balanced · ~${BALANCED}× avg, 12–14× multi-area | Round nx (reported, ${runsPerSetup('h8') + runsPerSetup('h9') + runsPerSetup('h10')} runs per setup): v0.6.0-rc.1 at ${times(c.equal.teamSolo)} plain Claude Code, three tiers weighted equally; estimated ${times(ESTIMATE)} with v0.5.1's h8 in place of the reverted L1. |`,
     '| Max · ~10× usage |',
   ], 'Modes')
   assert.ok(modes.toLowerCase().includes(MAX_LABEL), 'Modes Max label')
@@ -106,7 +106,8 @@ test('every number the README prints for round nx is in the recompute output, th
     for (const peak of Object.values(t.mainPeak[task])) allowed.add(`k:${peak}`)
   }
   // pct:95 is the level of the bars' interval (bench/bars-common.mjs), printed as "95% CI".
-  for (const key of ['pct:95', `x:${BALANCED}`, `x:${ESTIMATE}`, `x:${reported('h9').costRatio}`, `n:${r2(Q1.lo)}`, `n:${r2(Q1.hi)}`, `n:${Number(Q1.reading.match(/at least (-?\d+\.\d+)/)[1])}`]) allowed.add(key)
+  // The Balanced label's 12–14× rounds round nx's multi-area 12.40× (release candidate) and 14.17× (v0.5.1).
+  for (const key of ['pct:95', `x:${Math.round(c.h10.baseSolo)}`, `x:${BALANCED}`, `x:${ESTIMATE}`, `x:${reported('h9').costRatio}`, `n:${r2(Q1.lo)}`, `n:${r2(Q1.hi)}`, `n:${Number(Q1.reading.match(/at least (-?\d+\.\d+)/)[1])}`]) allowed.add(key)
   const tableRows = section('Cost and value').split('\n').filter(line => line.startsWith('| ') && !line.startsWith('| Task size'))
   const nxText = [nxBlock, ...tableRows, ...sentencesOf(readme).filter(s => /\bnx\b|\bh(?:8|9|10)\b|\bL1\b/.test(s))].join('\n')
   const found = numbersIn(nxText)

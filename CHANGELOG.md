@@ -23,7 +23,7 @@ Each release's full notes are on the [GitHub releases page](https://github.com/a
 - With automatic installs on, a section's `Suggested skill:` installs without asking only when its GitHub owner is in `~/.claude/section-team/trusted-sources.json` and add-skill's review finds no red flag, as a searched skill already did.
 - add-skill's review also flags bidi isolates, inline commands and frontmatter hooks; hooks or allowed-tools in the frontmatter, executable files and network calls turn an unattended install into the question; and the trusted-owner check asks when the project turns installs off.
 - The supervisor is told that `.team/notes/` a repo commits are not your approved decisions until you confirm them, and sections take a committed `foundation.md` as approved only once you say so.
-- A `.team/` plan or last summary that a repo ships in git, or that git does not ignore, is not loaded as instructions, with one line; a committed `.team/mode.json` that sets Max or off is named in one line at session start.
+- A `.team/` plan or last summary that a repo ships in git, or that git does not ignore, is not loaded as instructions, with one line; a committed `.team/mode.json` that sets off is named in one line at session start, and one that sets Max runs Balanced until you choose Max with `/team mode max` (`9d3ddc1`).
 - In an off project whose `.team/` git does not ignore, no REPORT or team summary is saved, with one line.
 - Builders, the coder and the reviewer carry a safety rule no project rule lifts: no push, force-push, deploy, publish, destructive git, command against production or remote services, or delete outside the project of what the job did not make; the supervisor asks you first.
 - The supervisor asks you before it runs an MCP write, send or delete for a section.
@@ -62,7 +62,19 @@ Each release's full notes are on the [GitHub releases page](https://github.com/a
 
 **Changed after the measured commit v0.6.0-rc.1**
 
-Round nx measured v0.6.0-rc.1 (`9ec796f`). These commits came after it, newest first; of them, the revert, the four hook fixes (`5891280`, `f68935c`, `4a5a36a`, `7b8ee29`) and the later hook changes (`021a997`, `409a4ca`, `195c7f7`, `81bb1b4`, `123ecb2`, `348d252`, `e713e42`) change how the team works, and `656316c`, `f173e8b`, `3cf3085` and `f8c4ecc` change the board. None of these hook changes was measured.
+Round nx measured v0.6.0-rc.1 (`9ec796f`). These commits came after it, newest first; of them, the revert, the four hook fixes (`5891280`, `f68935c`, `4a5a36a`, `7b8ee29`) and the later hook changes (`021a997`, `409a4ca`, `195c7f7`, `81bb1b4`, `123ecb2`, `348d252`, `e713e42`, `df45f70`, `84ac0c1`, `2d81a3c`, `470296b`, `def868a`, `e350073`, `cfada98`, `c053da0`, `9d3ddc1`, `9854904`) change how the team works, and `656316c`, `f173e8b`, `3cf3085`, `f8c4ecc` and `a76c7d4` change the board. None of these hook changes was measured, and the last group (from `df45f70`) came after the final W12 grading round and was not graded.
+- `eeb1f16` Benchmark scripts default to this checkout's plugin version (older saved pins still restore v0.2.1) and their code names no author home folder; no change to how the team works.
+- `9854904` The Mode picker and the plugin listing say Balanced costs about 7× averaged over task sizes and 12–14× on multi-area work.
+- `9d3ddc1` A `.team/mode.json` that git tracks and that asks for Max runs Balanced, with one line, until you choose Max yourself with `/team mode max` (recorded in an untracked `.team/mode-choice.json`).
+- `c053da0` Redaction also covers JWTs, AWS secret access keys, Stripe `rk_live_`/`rk_test_` keys and passwords written in prose; still best effort.
+- `cfada98` Only the newest 20 saved long prompts (`.team/reports/<date>/<time>-user-request.md`) are kept in a project.
+- `e350073` The skills.sh search is off unless `SECTION_TEAM_SKILL_SEARCH=1` is set in your own `~/.claude/settings.json`: a hook refuses a section's WebFetch to skills.sh otherwise, and add-skill searches only when you asked it to find a skill or set the variable.
+- `a76c7d4` The Team Board finds the project root by the same rule as the hooks in every git layout.
+- `def868a` The Stop hook prints at most one JSON object, joining its notices.
+- `470296b` The re-grade notice uses the mode's pass mark: 8 in Balanced, 9 in Max.
+- `2d81a3c` An ungraded done REPORT counts as code when the head ran the coder helper or a shell command wrote a non-doc file.
+- `84ac0c1` The push guard also finds destructive commands inside subshells, braces, `$( )`, backticks, `bash -c`/`sh -c`/`pwsh -Command`/`cmd /c`, a single `&`, if/then bodies, `xargs` and `env` prefixes, plus `git branch -Df`, plain `yarn publish` and `git checkout .`. Git aliases are not resolved; it is best effort, not a sandbox.
+- `df45f70` Tested on Claude Code 2.1.318 to 2.1.345 (CI runs both ends); a version outside that range gets one notice per version, not one per session.
 - `e713e42` The brief's re-grade rule is shorter and its push-guard sentence is dropped, to stay under the brief size caps (the agent files and the hook keep the push rule); hook tests no longer depend on the installed Claude Code version.
 - `9ab288d` CI fails a pull request to `main` that changes `hooks/`, `agents/`, `brief/`, `skills/` or `scripts/` without a change to `plugin.json`'s version (`scripts/version-gate.mjs`); no change to how the team works.
 - `348d252` A builder hand-back with no REPORT block is refused, and a done REPORT with no grade counts as changed code when the builder's transcript shows Write, Edit or MultiEdit on a non-doc file; the marketplace listing no longer overclaims the gate.

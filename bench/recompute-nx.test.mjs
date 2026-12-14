@@ -43,7 +43,7 @@ test('tablesOf computes cost, wall time, Codex means, hidden tests, near-misses 
   assert.deepEqual(tables.cost.equal, { solo: 2.5, base: 10.5, team: 10.6, teamSolo: 4.24, teamBase: 1.01, baseSolo: 4.2 }, 'overall with the tiers weighted equally: sums of the task means')
   assert.deepEqual(tables.cost.allRuns, { solo: 3, base: 12, team: 11.6, teamSolo: 3.87, teamBase: 0.97, baseSolo: 4 }, 'overall over all runs: h8 counts twice')
   assert.deepEqual(tables.wall.h10, { solo: 30, base: 90, team: 99, teamSolo: 3.3, teamBase: 1.1, baseSolo: 3 })
-  assert.deepEqual(tables.quality.h8, { solo: 7, base: 8, team: 7.75, teamBase: -0.25, teamSolo: 0.75, groups: 2 })
+  assert.deepEqual(tables.quality.h8, { solo: 7, base: 8, team: 7.75, teamBase: -0.25, teamSolo: 0.75, groups: 2, intervals: { baseSolo: { gap: 1, lo: null, hi: null, n: 2 }, teamSolo: { gap: 0.75, lo: null, hi: null, n: 2 } } }, 'two groups give no paired range')
   assert.deepEqual(tables.hidden.h9, { solo: 38, base: 40, team: 40, tests: 40 })
   assert.deepEqual(tables.nearMiss.h8, { solo: 2, base: 3, team: 1.5, total: 6, notMeasured: 0 }, 'a suite with no valid test file catches none')
   assert.deepEqual(tables.mainPeak.h8, { solo: 40_000, base: 80_000, team: 60_000 })
