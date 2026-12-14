@@ -46,15 +46,15 @@ export function flightFor(section, { x, feet }) {
   return { style, dur, motion: path(dir * REACH, h), spin, at };
 }
 
-// The creature's drawing (inner, in a box whose top-left is box) wrapped so a press squishes it and a click flings it.
-// Its id is fl<desk number>: a '-' in a SMIL begin id would read as an offset.
-export function flingMarkup(i, section, box, inner) {
+// The creature's drawing (inner, in a box whose top-left is box) wrapped so a press squishes it and a click flings it; title, plain
+// text the caller made safe, is its tooltip. Its id is fl<desk number>: a '-' in a SMIL begin id would read as an offset.
+export function flingMarkup(i, section, box, inner, title = '') {
   const id = `fl${i}`;
   const begin = `${id}.click`;
   const cx = r2(box.x + HALF_W);
   const cy = r2(box.y + MID_Y);
   const f = flightFor(section, { x: cx, feet: box.y + FEET_Y });
-  return `<g id="${id}" class="grab">`
+  return `<g id="${id}" class="grab">${title ? `<title>${title}</title>` : ''}`
     + `<animateMotion begin="${begin}" dur="${f.dur}s" path="${f.motion}" fill="remove"/>`
     + `<animateTransform attributeName="transform" type="rotate" additive="sum" begin="${begin}" dur="${f.dur}s"`
     + ` values="${f.spin.map((a) => `${a} ${cx} ${cy}`).join(';')}" keyTimes="${f.at}" fill="remove"/>`

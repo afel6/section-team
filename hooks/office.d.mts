@@ -2,7 +2,9 @@ export const ORDER: string[]
 export const SEATED: Set<string>
 export const WALK_MS: number
 export const LOOKS: string[]
+export const FLOOR: { x0: number; x1: number; y0: number; y1: number }
 type Moves = Record<string, { kind: 'arrive' | 'leave'; at: number }>
 export function officeSvg(input?: { states?: Record<string, string>; names?: Record<string, string>; moves?: Moves; now?: number; look?: string }): string
 export function officeAlt(input?: { states?: Record<string, string>; names?: Record<string, string> }): string
 export function creatureSvg(section: string, state: string): string
+export function wanderPoints(i: number): { x: number; y: number }[]
