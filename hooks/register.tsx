@@ -404,6 +404,8 @@ function startPoll($: EngineInterface, ctx: Ctx) {
   })
 }
 
+// The four hooks below that end in .catch only watch: they refuse nothing (the guards that do live in the command hooks). If one throws, the event goes on
+// as it would without the hook, and a result next already returned stands; the catch handler says that outright.
 export const register: Register = on => {
   const ctx: Ctx = { root: '', rootFrom: '', request: '', lastJson: '', lastError: '', lastNamesLog: '', lastLookLog: '', board: emptyBoard() as BoardData, turnActive: false, mainTurnId: '', lastStatus: '', lastWrite: 0, chatsOpen: false, lastChats: '', polling: false, off: false, boardOpen: false, cache: new Map(), spawns: new Map(), usage: new Map(), office: {} }
 
@@ -466,7 +468,7 @@ export const register: Register = on => {
   on('ui.close', { id: PANE }, async ($, e, next) => {
     ctx.boardOpen = false
     return next(e)
-  })
+  }).catch(async ($, e, next) => next(e))
 
   // From here on the poll reads the status folder; the first read is done now so the pane opens with the chats in it.
   on('command.run', { command: 'chats' }, async $ => {
@@ -481,7 +483,7 @@ export const register: Register = on => {
   on('ui.close', { id: CHATS_PANE }, async ($, e, next) => {
     ctx.chatsOpen = false
     return next(e)
-  })
+  }).catch(async ($, e, next) => next(e))
 
   on('agent.spawn', async ($, e, next) => {
     const result = await next(e)
@@ -489,7 +491,7 @@ export const register: Register = on => {
     if (typeof e.subagentType !== 'string' || !e.subagentType.startsWith(PREFIX) || result.deny) return result
     startPoll($, ctx)
     return result
-  })
+  }).catch(async ($, e, next) => next(e))
 
   // Watches only: the stream and its result pass through as they are; the counts are added after the last chunk, and the 1 s poll shows them.
   on('turn.step', async function* ($, e, next) {
@@ -504,7 +506,7 @@ export const register: Register = on => {
     const first = e.text.split(/\r?\n/).find(line => line.trim() !== '' && !line.startsWith('/'))
     if (first) ctx.request = first.trim().slice(0, 120)
     return next(e)
-  })
+  }).catch(async ($, e, next) => next(e))
 
   // The strip: one line above the prompt, drawn from the same stored board as the pane. A survey holds the band, so the strip yields to it.
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
@@ -529,10 +531,13 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Svg, Text } = $.ui.resolve(e)
+    const table = $.ui.resolve(e)
+    const { Box, Text } = table
+    const Svg = 'Svg' in table ? table.Svg : undefined
     const data = await read($, board)
     // The terminal draws no Svg. Elsewhere the office, which shows the sleeping builders too, takes the asleep line's place.
-    const office = e.surface === 'terminal' ? undefined : data.office
+    const office = Svg === undefined || e.surface === 'terminal' ? undefined : data.office
+    const picture = Svg !== undefined && office ? <Svg key="office" source={office.source} alt={office.alt} isInteractive /> : null
     const width = cardWidth(e.props.bodyColumns ?? 80)
     const card = (c: BoardCard) => (
       <Box key={`card-${c.id}`} width={width} flexDirection="column" paddingX={1} borderStyle={c.kind === 'advisor' ? 'dashed' : 'round'} borderColor={COLOR[c.state]}>
@@ -564,7 +569,7 @@ export const register: Register = on => {
           <Text dimColor>{data.lastSummary === '' ? counts : `${counts} · last summary ${data.lastSummary}`}</Text>
           {data.teamLine ? <Text dimColor>{data.teamLine}</Text> : null}
         </Box>
-        {office ? <Svg key="office" source={office.source} alt={office.alt} isInteractive /> : null}
+        {picture}
         {group('Sections', 'builder')}
         {group('Advisors', 'advisor')}
         {office ? null : <Box key="asleep"><Text dimColor>{asleep} asleep</Text></Box>}

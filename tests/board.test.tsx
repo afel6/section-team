@@ -2,7 +2,7 @@ import { test, expect } from 'claude-code/testing'
 import { boardModel } from '../hooks/board-model.mjs'
 import { UNREADABLE_LINE } from '../hooks/lib/names.mjs'
 import { register } from '../hooks/register'
-import { BAND, DRIVE, HOME, MINUTE, mountStrip, OTHER, PROJECT, SECTION, slashes, START, STATUS_DIR, T0, world } from './board-world'
+import { BAND, COMMAND, DRIVE, HOME, MINUTE, mountStrip, OTHER, PROJECT, PROMPT, SECTION, type Sketch, slashes, START, STATUS_DIR, T0, world } from './board-world'
 
 const DATA = boardModel({
   agents: [
@@ -45,11 +45,11 @@ test('the poll turns agents, saved reports and the request into cards, and only 
 
   await $.session.start(START)
   expect(seen.opened).toEqual([])
-  await $.prompt.submit({ text: '/team\nadd login\nmore detail' })
+  await $.prompt.submit({ ...PROMPT, text: '/team\nadd login\nmore detail' })
   await $.agent.spawn(OTHER)
   await $.agent.spawn(SECTION)
   expect(seen.opened).toEqual([])
-  expect(await $.command.run({ command: 'team' })).toEqual({ text: 'Team Board opened.' })
+  expect(await $.command.run({ ...COMMAND, command: 'team' })).toEqual({ text: 'Team Board opened.' })
   expect(seen.opened).toEqual(['team-board'])
 
   await clock.advance(1000)
@@ -117,15 +117,15 @@ test('the git root is looked up on the first refresh, not at session.start or /t
 
   await $.session.start(START)
   expect(seen.runs).toEqual([])
-  await $.command.run({ command: 'team' })
+  await $.command.run({ ...COMMAND, command: 'team' })
   expect(seen.runs).toEqual([])
   expect(seen.agentList).toBe(0)
 
   await clock.advance(1000)
   expect(seen.agentList).toBe(1)
   expect(seen.runs).toHaveLength(1)
-  expect(seen.runs[0].argv.slice(0, 2)).toEqual(['git', 'rev-parse'])
-  expect(seen.runs[0].timeoutMs).toBe(5000)
+  expect(seen.runs[0]!.argv.slice(0, 2)).toEqual(['git', 'rev-parse'])
+  expect(seen.runs[0]!.timeoutMs).toBe(5000)
 
   await clock.advance(1000)
   expect(seen.agentList).toBe(2)
@@ -137,7 +137,7 @@ test('a section spawn and /team after session.start do not add a second poll', a
 
   await $.session.start(START)
   await $.agent.spawn(SECTION)
-  await $.command.run({ command: 'team' })
+  await $.command.run({ ...COMMAND, command: 'team' })
   await $.agent.spawn(SECTION)
   await clock.advance(1000)
   expect(seen.agentList).toBe(1)
@@ -168,8 +168,8 @@ test('neither session.start nor section spawns open the pane, /team always does'
   await $.agent.spawn(SECTION)
   await $.agent.spawn({ ...SECTION, subagentType: 'section-team:backend' })
   expect(seen.opened).toEqual([])
-  await $.command.run({ command: 'team' })
-  await $.command.run({ command: 'team' })
+  await $.command.run({ ...COMMAND, command: 'team' })
+  await $.command.run({ ...COMMAND, command: 'team' })
   expect(seen.opened).toEqual(['team-board', 'team-board'])
 })
 
@@ -217,9 +217,9 @@ test('a second session.start leaves one poll, and a cleared session keeps pollin
   const { clock, seen } = world(on)
 
   await $.session.start(START)
-  await $.command.run({ command: 'team' })
+  await $.command.run({ ...COMMAND, command: 'team' })
   await $.session.start(START)
-  await $.command.run({ command: 'team' })
+  await $.command.run({ ...COMMAND, command: 'team' })
   await clock.advance(1000)
   expect(seen.agentList).toBe(1)
 
@@ -241,13 +241,13 @@ test('a failed board write is retried on the next tick and logged once per messa
   })
 
   await $.session.start(START)
-  await $.command.run({ command: 'team' })
+  await $.command.run({ ...COMMAND, command: 'team' })
   await clock.advance(1000)
   await clock.advance(1000)
   expect(seen.agentList).toBe(2)
   expect(seen.logs).toHaveLength(1)
-  expect(seen.logs[0].text).toContain('disk full')
-  expect(seen.logs[0].to).toBe('debug')
+  expect(seen.logs[0]!.text).toContain('disk full')
+  expect(seen.logs[0]!.to).toBe('debug')
 
   await clock.advance(1000)
   const ui = await $.ui.mount({ plugin: 'section-team', surface: 'terminal', component: 'Pane', requestId: 'team-board', props: PROPS as never })
@@ -270,7 +270,7 @@ async function step($: { turn: { step: (e: never) => AsyncGenerator<unknown, unk
   }
 }
 
-const TEAM = [
+const TEAM: Sketch[] = [
   { id: 'S1', type: 'section-team:frontend', status: 'running', description: 'login form' },
   { id: 'H1', type: 'general-purpose', status: 'running', description: 'look up', parentId: 'S1' },
   { id: 'X1', type: 'general-purpose', status: 'running', description: 'supervisor helper' },
@@ -408,7 +408,7 @@ test('a session that ends for any other reason keeps its counts, a new session.s
   expect(restarted).not.toContain('helpers')
 })
 
-const IDLE_TEAM = [{ id: '2', type: 'section-team:backend', status: 'completed', description: 'api' }]
+const IDLE_TEAM: Sketch[] = [{ id: '2', type: 'section-team:backend', status: 'completed', description: 'api' }]
 const TURN_DONE = { answer: 'ok', durationMs: 5, isAborted: false, reason: 'answer' } as const
 const statusOf = (seen: { writes: { path: string; text: string }[] }, id: string) => seen.writes.filter(w => w.path === `${STATUS_DIR}/${id}.json`).map(w => JSON.parse(w.text))
 
@@ -417,11 +417,11 @@ test('a session writes its status file: working while its turn runs, needs-you o
   seen.agents = IDLE_TEAM
 
   await $.session.start(START)
-  await $.prompt.submit({ text: 'add login\nthe second line stays out of the file' })
+  await $.prompt.submit({ ...PROMPT, text: 'add login\nthe second line stays out of the file' })
   await $.turn.start({ text: 'add login', turnId: 't1' })
   await clock.advance(1000)
   expect(seen.writes).toHaveLength(1)
-  expect(seen.writes[0].text).not.toContain('second line')
+  expect(seen.writes[0]!.text).not.toContain('second line')
   expect(statusOf(seen, 's1')[0]).toEqual({
     sessionId: 's1', cwd: PROJECT, project: 'proj', request: 'add login', state: 'working',
     sections: [{ id: 'backend', state: 'done' }], helpers: 0, tokens: 0, startedAt: 1000, updatedAt: 1000, ended: false,
@@ -482,7 +482,7 @@ test('a /clear marks the old file ended, and the next write uses the new session
   seen.agents = IDLE_TEAM
 
   await $.session.start(START)
-  await $.prompt.submit({ text: 'add login' })
+  await $.prompt.submit({ ...PROMPT, text: 'add login' })
   await clock.advance(1000)
   expect(statusOf(seen, 's1')).toHaveLength(1)
 
@@ -543,7 +543,7 @@ test('with no USERPROFILE or HOME nothing is written and nothing is logged', asy
   seen.env = {}
 
   await $.session.start(START)
-  await $.prompt.submit({ text: 'add login' })
+  await $.prompt.submit({ ...PROMPT, text: 'add login' })
   await clock.advance(3000)
   await $.session.end({ reason: 'clear', sessionId: 's1', resume: { id: 's1' } })
   await clock.advance(1000)
@@ -570,8 +570,8 @@ test('a failed status write is retried on the next tick, logged once to the debu
   await clock.advance(1000)
   expect(seen.writes).toEqual([])
   expect(seen.logs).toHaveLength(1)
-  expect(seen.logs[0].text).toContain('disk full')
-  expect(seen.logs[0].to).toBe('debug')
+  expect(seen.logs[0]!.text).toContain('disk full')
+  expect(seen.logs[0]!.to).toBe('debug')
   const ui = await mountBoard($ as never)
   expect((await ui.find({ key: 'card-frontend' }))?.text).toContain('Running · login form')
 
@@ -604,7 +604,7 @@ test('in an off project the poll runs every 10 s, and the status file is still w
 
 // The contract the hooks' board-load check reads: <home>/.claude/section-team/sessions/<$.session.id()>.json, in an off project too.
 const SESSION_ID = '0f6c2b1e-8d3a-4c5e-9b7f-2a1d3e4f5a6b'
-for (const [mode, text] of [['balanced', '{"mode":"balanced"}'], ['off', OFF]]) {
+for (const [mode, text] of [['balanced', '{"mode":"balanced"}'], ['off', OFF]] as const) {
   test(`the status file stays <home>/.claude/section-team/sessions/<session id>.json when the project is ${mode}`, async ($, on) => {
     const { clock, seen } = world(on)
     seen.sessionId = SESSION_ID
@@ -673,7 +673,7 @@ test('/chats opens the Chats pane, and the poll reads the status folder only fro
   expect(seen.chats.lists).toBe(0)
   expect(seen.opened).toEqual([])
 
-  expect(await $.command.run({ command: 'chats' })).toEqual({ text: 'Chats opened.' })
+  expect(await $.command.run({ ...COMMAND, command: 'chats' })).toEqual({ text: 'Chats opened.' })
   expect(seen.opened).toEqual(['team-chats'])
   const listed = seen.chats.lists
   expect(listed).toBeGreaterThan(0)
@@ -684,13 +684,17 @@ test('/chats opens the Chats pane, and the poll reads the status folder only fro
 // The test engine cannot raise ui.close (its `$` has no ui.close, and a hook of the test may not call it), so this one drives the
 // registered hooks themselves with a stub `$`: the real register(), the real poll, only the engine around them is stubbed.
 type Registered = { event: string; matcher: unknown; hook: (...args: unknown[]) => Promise<unknown> }
+// The engine's timer, which the test files' type-check has no lib for.
+declare const setTimeout: (run: () => void, ms: number) => unknown
 const flush = () => new Promise<void>(resolve => setTimeout(resolve, 0))
 
 test('closing the Chats pane stops the poll reading the status folder, and /chats starts it again', async () => {
   const registered: Registered[] = []
   register(((event: string, matcher: unknown, hook?: Registered['hook']) => {
     registered.push(hook ? { event, matcher, hook } : { event, matcher: undefined, hook: matcher as Registered['hook'] })
-  }) as never)
+    // A registration, whose .catch the hooks attach; the stub keeps no handler.
+    return { catch: () => {} }
+  }) as never, {})
   const hookFor = (event: string, matcher: unknown) => registered.find(r => r.event === event && JSON.stringify(r.matcher) === JSON.stringify(matcher))?.hook
   let tick = () => {}
   const reads = { lists: 0 }
@@ -737,7 +741,9 @@ test('closing the Team Board in an off project slows the poll to every 10 s agai
   const registered: Registered[] = []
   register(((event: string, matcher: unknown, hook?: Registered['hook']) => {
     registered.push(hook ? { event, matcher, hook } : { event, matcher: undefined, hook: matcher as Registered['hook'] })
-  }) as never)
+    // A registration, whose .catch the hooks attach; the stub keeps no handler.
+    return { catch: () => {} }
+  }) as never, {})
   const hookFor = (event: string, matcher: unknown) => registered.find(r => r.event === event && JSON.stringify(r.matcher) === JSON.stringify(matcher))?.hook
   let tick = () => {}
   let now = T0
@@ -792,7 +798,7 @@ test('the Chats pane draws one card per good file, needs-you first, and skips a 
   }
 
   await $.session.start(START)
-  await $.command.run({ command: 'chats' })
+  await $.command.run({ ...COMMAND, command: 'chats' })
   const ui = await mountChats($ as never)
   expect(await chatKeys(ui)).toEqual(['chat-n', 'chat-w'])
   const waiting = await ui.find({ key: 'chat-n' })
@@ -821,7 +827,7 @@ test('ended chats and chats over 24 hours old are left out, a stale file is not 
   seen.chats.mtimes = { 'stale.json': T0 - 25 * 60 * MINUTE }
 
   await $.session.start(START)
-  await $.command.run({ command: 'chats' })
+  await $.command.run({ ...COMMAND, command: 'chats' })
   const ui = await mountChats($ as never)
   expect(await chatKeys(ui)).toEqual(['chat-live', 'chat-crashed'])
   expect((await ui.find({ key: 'chat-crashed' }))?.text).toContain('idle')
@@ -835,7 +841,7 @@ test('two chats in one project each keep a card', async ($, on) => {
   seen.chats.files = { 'a.json': chat('a', { project: 'shop-app' }), 'b.json': chat('b', { project: 'shop-app', updatedAt: T0 }) }
 
   await $.session.start(START)
-  await $.command.run({ command: 'chats' })
+  await $.command.run({ ...COMMAND, command: 'chats' })
   expect(await chatKeys(await mountChats($ as never))).toEqual(['chat-b', 'chat-a'])
 })
 
@@ -844,7 +850,7 @@ test('with no chats, or no status folder yet, the pane says there are none and n
   seen.chats.deny = 'no such folder'
 
   await $.session.start(START)
-  await $.command.run({ command: 'chats' })
+  await $.command.run({ ...COMMAND, command: 'chats' })
   const ui = await mountChats($ as never)
   expect((await ui.find({ key: 'no-chats' }))?.text).toBe('No open chats.')
   expect(seen.logs).toEqual([])
@@ -856,7 +862,7 @@ test('with no USERPROFILE or HOME the Chats pane says so in one line and reads n
   seen.chats.files = { 'a.json': chat('a') }
 
   await $.session.start(START)
-  await $.command.run({ command: 'chats' })
+  await $.command.run({ ...COMMAND, command: 'chats' })
   const ui = await mountChats($ as never)
   expect((await ui.find({ key: 'no-home' }))?.text).toBe('Chats need USERPROFILE or HOME to be set.')
   expect(await ui.find({ key: 'chats' })).toBeUndefined()
@@ -868,14 +874,14 @@ test('a message from another session does not replace the task line, and a first
   const { clock } = world(on)
   const frame = `<cross-session-message from="bridge:s1" from-name="peer">${'a'.repeat(50)}</cross-session-message>`
   await $.session.start(START)
-  await $.prompt.submit({ text: frame })
+  await $.prompt.submit({ ...PROMPT, text: frame })
   await clock.advance(1000)
   let ui = await mountBoard($ as never)
   expect((await ui.find({ key: 'supervisor' }))?.text).toContain('Waiting for your next request')
   await ui.unmount()
 
-  await $.prompt.submit({ text: 'add login' })
-  await $.prompt.submit({ text: `\n  ${frame}` })
+  await $.prompt.submit({ ...PROMPT, text: 'add login' })
+  await $.prompt.submit({ ...PROMPT, text: `\n  ${frame}` })
   await clock.advance(1000)
   ui = await mountBoard($ as never)
   const line = (await ui.find({ key: 'supervisor' }))?.text
@@ -884,7 +890,7 @@ test('a message from another session does not replace the task line, and a first
   await ui.unmount()
 
   // A message of the user's own that only quotes a frame further down is still their request.
-  await $.prompt.submit({ text: `fix this:\n${frame}` })
+  await $.prompt.submit({ ...PROMPT, text: `fix this:\n${frame}` })
   await clock.advance(1000)
   ui = await mountBoard($ as never)
   expect((await ui.find({ key: 'supervisor' }))?.text).toContain('Task: fix this:')
@@ -912,6 +918,7 @@ test('/team name renames a builder in the home names file, the card shows it, an
   expect(await cardText($ as never, 'frontend')).toContain('● Nova · frontend')
   const desk = await mountOn($ as never, 'desktop')
   const [picture] = await desk.findAll({ type: 'Svg' })
+  if (!picture) throw new Error('no office picture')
   await desk.unmount()
   expect(picture.props.source).toContain('>Nova</text>')
   expect(picture.props.alt).toContain('Nova (frontend)')
@@ -955,8 +962,8 @@ test('a names file that is not valid shows the default names and logs once, and 
   await clock.advance(1000)
   expect(await cardText($ as never, 'frontend')).toContain('● Iris · frontend')
   expect(seen.logs).toHaveLength(1)
-  expect(seen.logs[0].text).toContain('names.json is not valid')
-  expect(seen.logs[0].to).toBe('debug')
+  expect(seen.logs[0]!.text).toContain('names.json is not valid')
+  expect(seen.logs[0]!.to).toBe('debug')
   await clock.advance(1000)
   expect(seen.logs).toHaveLength(1)
 
@@ -986,9 +993,9 @@ test('a names file that cannot be read shows the default names, /team name says 
   expect(later).toContain('● Iris · frontend')
   expect(later).toContain('Done')
   expect(seen.logs).toHaveLength(1)
-  expect(seen.logs[0].text).toContain('EISDIR')
-  expect(seen.logs[0].text).toBe('Team Board: names read failed: EISDIR')
-  expect(seen.logs[0].to).toBe('debug')
+  expect(seen.logs[0]!.text).toContain('EISDIR')
+  expect(seen.logs[0]!.text).toBe('Team Board: names read failed: EISDIR')
+  expect(seen.logs[0]!.to).toBe('debug')
 })
 
 test('after a names read that failed, a rename or a reset saves nothing and says so, so it cannot wipe the other names', async ($, on) => {
@@ -1092,10 +1099,10 @@ const officeSource = async ($: never, surface = 'desktop') => {
   const svgs = await ui.findAll({ type: 'Svg' })
   await ui.unmount()
   expect(svgs).toHaveLength(1)
-  expect(typeof svgs[0].props.source).toBe('string')
-  return svgs[0].props.source as string
+  expect(typeof svgs[0]!.props.source).toBe('string')
+  return svgs[0]!.props.source as string
 }
-const FRONTEND = { id: '1', type: 'section-team:frontend', status: 'running', description: 'login form' }
+const FRONTEND: Sketch = { id: '1', type: 'section-team:frontend', status: 'running', description: 'login form' }
 
 test('on desktop the board draws the office picture, with its alt text, in place of the asleep line', async ($, on) => {
   const { clock } = world(on)
@@ -1106,9 +1113,9 @@ test('on desktop the board draws the office picture, with its alt text, in place
   const ui = await mountOn($ as never, 'desktop')
   const svgs = await ui.findAll({ type: 'Svg' })
   expect(svgs).toHaveLength(1)
-  expect(svgs[0].props.alt).toMatch(/^The office:/)
-  expect(svgs[0].props.alt).toContain('Iris (frontend) running')
-  for (const prop of ['width', 'height']) expect(svgs[0].props[prop]).toBeUndefined()
+  expect(svgs[0]!.props.alt).toMatch(/^The office:/)
+  expect(svgs[0]!.props.alt).toContain('Iris (frontend) running')
+  for (const prop of ['width', 'height']) expect(svgs[0]!.props[prop]).toBeUndefined()
   // Interactive so a press squishes a creature and a click flings it (no script: CSS :active and SMIL alone).
   expect(svgs.map(s => s.props.isInteractive)).toEqual([true])
   expect(await ui.find({ key: 'asleep' })).toBeUndefined()
