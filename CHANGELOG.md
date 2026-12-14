@@ -62,7 +62,8 @@ Each release's full notes are on the [GitHub releases page](https://github.com/a
 
 **Changed after the measured commit v0.6.0-rc.1**
 
-Round nx measured v0.6.0-rc.1 (`9ec796f`). These commits came after it, newest first; of them, the revert, the four hook fixes (`5891280`, `f68935c`, `4a5a36a`, `7b8ee29`) and the later hook changes (`021a997`, `409a4ca`, `195c7f7`, `81bb1b4`, `123ecb2`, `348d252`) change how the team works, and `656316c`, `f173e8b`, `3cf3085` and `f8c4ecc` change the board. None of these hook changes was measured.
+Round nx measured v0.6.0-rc.1 (`9ec796f`). These commits came after it, newest first; of them, the revert, the four hook fixes (`5891280`, `f68935c`, `4a5a36a`, `7b8ee29`) and the later hook changes (`021a997`, `409a4ca`, `195c7f7`, `81bb1b4`, `123ecb2`, `348d252`, `e713e42`) change how the team works, and `656316c`, `f173e8b`, `3cf3085` and `f8c4ecc` change the board. None of these hook changes was measured.
+- `e713e42` The brief's re-grade rule is shorter and its push-guard sentence is dropped, to stay under the brief size caps (the agent files and the hook keep the push rule); hook tests no longer depend on the installed Claude Code version.
 - `9ab288d` CI fails a pull request to `main` that changes `hooks/`, `agents/`, `brief/`, `skills/` or `scripts/` without a change to `plugin.json`'s version (`scripts/version-gate.mjs`); no change to how the team works.
 - `348d252` A builder hand-back with no REPORT block is refused, and a done REPORT with no grade counts as changed code when the builder's transcript shows Write, Edit or MultiEdit on a non-doc file; the marketplace listing no longer overclaims the gate.
 - `123ecb2` The project root falls back to `git rev-parse --show-toplevel` before the working folder, for layouts other than `<repo>/.git`.
