@@ -1106,6 +1106,42 @@ test('a done, ungraded REPORT whose transcript shows Write, Edit or MultiEdit on
   }
 })
 
+const callTo = (name, input) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id: `toolu_${name}`, name, input }] } })
+const shellCall = (command, name = 'Bash') => callTo(name, { command })
+
+test('a done, ungraded REPORT whose head sent a job to the coder helper, or whose shell wrote a code file, needs the grade', () => {
+  for (const [name, entry] of Object.entries({
+    'Agent coder': callTo('Agent', { subagent_type: 'section-team:coder', prompt: 'write it' }),
+    'Task coder': callTo('Task', { subagent_type: 'section-team:coder', prompt: 'write it' }),
+    redirect: shellCall('echo "export const a = 1" > src/a.mjs'),
+    append: shellCall("printf 'x' >>src/a.mjs"),
+    tee: shellCall('cat x | tee -a src/a.mjs'),
+    'sed -i': shellCall("sed -i 's/a/b/' src/a.mjs"),
+    'sed -i.bak': shellCall("sed -i.bak -e 's/a/b/' src/a.mjs"),
+    'Set-Content': shellCall("Set-Content -Path src/a.ps1 -Value 'x'", 'PowerShell'),
+    'Set-Content positional': shellCall("Set-Content src\\a.ps1 'x'", 'PowerShell'),
+    'Add-Content': shellCall("Add-Content -LiteralPath 'src/a.cs' 'x'", 'PowerShell'),
+    'Out-File': shellCall("'x' | Out-File -FilePath src/a.py -Encoding utf8", 'PowerShell'),
+  })) assert.match(decide(gradedHandback([entry], NO_CODE_NAMED), {}, tempDir()), /no reviewer grade/, name)
+})
+
+test('shell commands that write no code file, and helpers other than the coder, leave a no-code REPORT alone', () => {
+  for (const [name, entry] of Object.entries({
+    'doc redirect': shellCall('echo x > notes.md'),
+    'team redirect': shellCall('npm test > .team/tmp/backend/test.log 2>&1'),
+    'null device': shellCall('npm test > /dev/null 2>&1'),
+    'PowerShell null': shellCall('npm test > $null', 'PowerShell'),
+    'stream merge': shellCall('npm test 2>&1'),
+    'arrow in code': shellCall('node -e "[1].map(x => x.y)"'),
+    'comparison': shellCall('node -e "if (a > b) {}"'),
+    'sed without -i': shellCall("sed -n 's/a/b/p' src/a.mjs"),
+    'tee to a doc': shellCall('npm test | tee docs/run.txt'),
+    'Out-File to a doc': shellCall("'x' | Out-File README.md", 'PowerShell'),
+    'scout helper': callTo('Agent', { subagent_type: 'section-team:scout', prompt: 'find it' }),
+    'reading': shellCall('cat src/a.mjs | grep x'),
+  })) assert.equal(decide(gradedHandback([entry], NO_CODE_NAMED), {}, tempDir()), null, name)
+})
+
 test('writes to docs, .team/ or nothing leave a no-code REPORT alone, and so do honest statuses and a graded REPORT', () => {
   for (const entries of [[readCall], [writeTo('Write', 'README.md')], [writeTo('Edit', 'docs/api.html')], [writeTo('Write', '.team/notes/a.json')], [writeTo('Write', 'notes.txt')]]) {
     assert.equal(decide(gradedHandback(entries, NO_CODE_NAMED), {}, tempDir()), null)
