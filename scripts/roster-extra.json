@@ -48,8 +48,7 @@
   ],
   "docs": [
     "domain-modeling",
-    "writing-for-agents",
-    "ship-and-signal"
+    "writing-for-agents"
   ],
   "devops": [
     "wizard",
