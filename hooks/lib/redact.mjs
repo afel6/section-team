@@ -16,8 +16,11 @@ const BEARER = /\b(bearer)\s+[\w.~+/=-]{16,}/gi
 const BASIC = /\b(authorization:[ \t]*basic[ \t]+)([A-Za-z0-9+/]{8,}={0,2})/gi
 const WORD = /^[A-Z]?[a-z]+$/
 // Anthropic and OpenAI keys (sk-...), GitHub tokens (ghp_, gho_, ghu_, ghs_, ghr_, github_pat_), Slack tokens (xoxa-, xoxb-, xoxp-, xoxr-),
-// Google API keys (AIza...), Stripe secret keys (sk_live_, sk_test_), AWS access key ids (AKIA...), GitLab tokens (glpat-) and npm tokens (npm_).
-const TOKEN = /\b(?:sk-[\w-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|xox[abpr]-[A-Za-z0-9-]{10,}|AIza[\w-]{35}|sk_(?:live|test)_[A-Za-z0-9]{16,}|AKIA[A-Z0-9]{16}\b|glpat-[\w-]{20,}|npm_[A-Za-z0-9]{30,})/g
+// Google API keys (AIza...), Stripe secret and restricted keys (sk_live_, sk_test_, rk_live_, rk_test_), AWS access key ids (AKIA...),
+// GitLab tokens (glpat-), npm tokens (npm_) and JWTs (three base64url parts, the first starting eyJ).
+const TOKEN = /\b(?:sk-[\w-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|xox[abpr]-[A-Za-z0-9-]{10,}|AIza[\w-]{35}|[sr]k_(?:live|test)_[A-Za-z0-9]{16,}|AKIA[A-Z0-9]{16}\b|glpat-[\w-]{20,}|npm_[A-Za-z0-9]{30,}|eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{4,})/g
+// The 40-character AWS secret access key after its name and = or :, spaces allowed (the form of the AWS CLI's credentials file).
+const AWS_SECRET = /\b(aws_secret_access_key["']?[ \t]{0,8}[=:][ \t]{0,8}["']?)[A-Za-z0-9/+]{40}(?![A-Za-z0-9/+=])/gi
 // A whole value of $NAME, $env:NAME, ${NAME}, ${a.b}, ${{ a.b }}, %NAME% or <name> is a variable or a placeholder, not a secret: the
 // patterns below that read a value leave it. Each pattern names what ends its value, so a secret that only starts with $, % or <
 // ("$ecret", a bcrypt hash, "%40bc", "${X:-literal}") is still redacted. In a command the placeholder may close a sentence or a
@@ -59,6 +62,14 @@ const CURL_PASSWORD = new RegExp(String.raw`(\s(?:-u|--user(?![\w-]))(?:[ \t]{1,
 // ("--token [value]"), and a plain word ("the --token flag", "use --token instead.") is prose: all stay.
 const FLAG_VALUE = new RegExp(String.raw`(?<![\w-])(--(?:password|token)[ \t]{1,8})(?![-[(])${NOT_A_SHELL_PLACEHOLDER}(${SUBSTITUTION}[^\s'"]*|"[^"\r\n]{0,256}"|'[^'\r\n]{0,256}'|[^\s'"]+)`, 'g')
 const PROSE_WORD = /^[A-Za-z]+[.,;:!?)]*$/
+// A password in prose or on a config line: `password is X`, `password: X`, `passwd = X`, `pwd: X` (pwd takes no =, so the shell's
+// PWD=/home/x stays). A plain word ("the password is required"), a value under 4 characters ("is 12 to 200"), a placeholder and a value
+// that already holds a mark stay.
+const PROSE_PASSWORD = new RegExp(String.raw`(?<![A-Za-z])(pass(?:word|wd)[ \t]{0,8}[:=][ \t]{0,8}|pwd[ \t]{0,8}:[ \t]{0,8}|(?:pass(?:word|wd)|pwd)[ \t]{1,8}is[ \t]{1,8})${NOT_A_SHELL_PLACEHOLDER}("[^"\r\n]{1,256}"|'[^'\r\n]{1,256}'|[^\s'"]{1,256})`, 'gi')
+const proseValue = (whole, lead, value) => {
+  const [, bare, trail] = /^(.*?)([.,;:!?)]*)$/.exec(value)
+  return value.includes(MARK) || WORD.test(bare) || bare.length < 4 ? whole : `${lead}${MARK}${trail}`
+}
 // NAME=value: the name starts where no name character comes before it, so each run of name characters is tried once.
 const ASSIGNMENT = /(?<![\w.-])([\w.-]{1,128})=("[^"]*"|'[^']*'|\S+)/g
 // pass and pwd count only after a separator (DB_PASS), so "pass=5" and the shell's PWD stay.
@@ -77,4 +88,6 @@ export function redact(text) {
     .replace(CURL_COMMAND, command => command.replace(CURL_PASSWORD, `$1${MARK}`))
     .replace(FLAG_VALUE, (whole, flag, value) => (PROSE_WORD.test(value) ? whole : `${flag}${MARK}`))
     .replace(ASSIGNMENT, (whole, name) => (SECRET_NAME.test(name) ? `${name}=${MARK}` : whole))
+    .replace(AWS_SECRET, `$1${MARK}`)
+    .replace(PROSE_PASSWORD, proseValue)
 }
