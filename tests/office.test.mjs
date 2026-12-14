@@ -291,6 +291,20 @@ test('each look draws its own focus ring, at least 3:1 against its wall, its rug
   assert.notEqual(PALETTES.night.ring, PALETTES.yellow.ring)
 })
 
+// 0.6.2: a mouse click focuses a creature (tabindex="0") and Chromium drew its own gold `:focus` outline, a square round the
+// creature, while the look's ring is for keyboard focus alone. The plain-focus outline is turned off before the ring rule.
+test('a creature focused by a mouse click draws no outline; keyboard focus still draws the look\'s ring', () => {
+  for (const look of LOOKS) {
+    for (const motion of MOTIONS) {
+      const src = officeSvg({ ...MIXED, look, motion })
+      const off = src.indexOf('.grab:focus{outline:none}')
+      const ring = src.indexOf(`.grab:focus-visible{outline:2px solid ${PALETTES[look].ring}`)
+      assert.ok(off >= 0, `${look}/${motion}: no plain-focus reset`)
+      assert.ok(ring > off, `${look}/${motion}: the keyboard ring must come after the reset, so it wins`)
+    }
+  }
+})
+
 test('no hover or focus animation loops forever: the hop and the heart play twice', () => {
   for (const motion of MOTIONS) {
     const src = officeSvg({ ...MIXED, motion })

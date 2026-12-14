@@ -48,7 +48,9 @@ const OFFICE_CSS = '.of-glow{animation:cr-glow 1.8s ease-in-out infinite}'
 const nameOf = (names, id) => (typeof names[id] === 'string' && NAME_RE.test(names[id]) && !/href/i.test(names[id]) ? names[id] : CREW[id].name);
 // The clock's seconds hand, set to the real second so no rebuild restarts it.
 // The keyboard focus ring, in the look's ring colour: at least 3:1 against its wall, its rug and the desks' front (tests).
-const ringCss = (pal) => `.grab:focus-visible{outline:2px solid ${pal.ring};outline-offset:2px}`;
+// A mouse click focuses a creature too, and Chromium then drew its own `:focus` outline, a gold square: turned off first, so
+// only keyboard focus (:focus-visible, after it) shows a ring.
+const ringCss = (pal) => `.grab:focus{outline:none}.grab:focus-visible{outline:2px solid ${pal.ring};outline-offset:2px}`;
 const handCss = (now) => `.of-hand{transform-box:view-box;transform-origin:500px 35px;animation:cr-spin 60s linear infinite;animation-delay:-${r2((now / 1000) % 60)}s}`;
 const shape = (d, fill, extra = '') => `<path d="${d}" fill="${fill}"${extra}/>`;
 const line = (d, stroke, w, extra = '') => `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"${extra}/>`;
