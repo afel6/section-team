@@ -53,6 +53,7 @@ Each release's full notes are on the [GitHub releases page](https://github.com/a
 **Changed after the measured commit v0.6.0-rc.1**
 
 Round nx measured v0.6.0-rc.1 (`9ec796f`). These commits came after it, newest first; of them, only the revert changes how the team works, and `656316c` changes the board.
+- `9de0ccd` Tests pin plugin.json's version to the README and the dated top changelog heading, and every agent's frontmatter to the keys Claude Code reads for plugin agents; tests only.
 - `2d74787` `SECURITY.md` sends reports to the private advisory form, which is on (it said not enabled yet); docs only.
 - `b295349` The hooks module and its tests type-check, so `claude plugin validate --strict` passes on Claude Code 2.1.335; no change to how the team works.
 - `656316c` Merge of PR 25 from `main`: `/team office yellow` and the squish-and-fling office (board only).
