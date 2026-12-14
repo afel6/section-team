@@ -10,16 +10,19 @@ const ROOM = { w: 1000, h: 620 };
 // The desktop app's pane cell in CSS px: 1ch by 1lh of its body text (anthropic-sans, 14 px on a 20 px line), measured in that
 // font. A pane is told its size in cells alone (bodyColumns, scroll.bodyRows).
 const CELL = { w: 8.4, h: 20 };
-// Below this (240 px wide) the creatures get too small to read: the office stops shrinking to the free height and the pane scrolls.
-const MIN_FIT_H = Math.round((240 * ROOM.h) / ROOM.w);
+// Below this width the creatures get too small to read: the office stops shrinking to the free height and the pane scrolls.
+const MIN_FIT_W = 240;
+const MIN_FIT_H = Math.round((MIN_FIT_W * ROOM.h) / ROOM.w);
+// The engine's limit for an Svg's width and height.
+const MAX_SVG_PX = 4096;
 
-// The office's frame for a pane `columns` wide with `freeRows` rows the rest of the board leaves (undefined: not known). The frame
-// takes the pane's width; its height is the room's shape at that width, cut down to the free rows. The desktop app fills the frame
-// with the drawing at the room's shape and centres it, and keeps the frame within the pane: whole, never stretched or clipped.
-function officeFit(columns, freeRows) {
-  const width = Math.min(4096, Math.max(1, Math.floor(columns * CELL.w)));
+// The office's frame for a pane `columns` wide with `freePx` of its height left by the rest of the board (undefined: not known).
+// The frame takes the pane's width; its height is the room's shape at that width, cut down to the free height. The desktop app
+// fills the frame with the drawing at the room's shape, centred, and keeps the frame within the pane: whole, never stretched.
+function officeFit(columns, freePx) {
+  const width = Math.min(MAX_SVG_PX, Math.max(1, Math.floor(columns * CELL.w)));
   const full = Math.max(1, Math.round((width * ROOM.h) / ROOM.w));
-  const free = freeRows === undefined ? full : Math.floor(freeRows * CELL.h);
+  const free = freePx === undefined ? full : Math.floor(freePx);
   return { width, height: Math.min(full, Math.max(MIN_FIT_H, free)) };
 }
 const ROWS = [
@@ -63,8 +66,8 @@ const OFFICE_CSS = '.of-glow{animation:cr-glow 1.8s ease-in-out infinite}'
 const nameOf = (names, id) => (typeof names[id] === 'string' && NAME_RE.test(names[id]) && !/href/i.test(names[id]) ? names[id] : CREW[id].name);
 // The clock's seconds hand, set to the real second so no rebuild restarts it.
 // The keyboard focus ring, in the look's ring colour: at least 3:1 against its wall, its rug and the desks' front (tests).
-// A mouse click focuses a creature too, and Chromium then drew its own `:focus` outline, a gold square: turned off first, so
-// only keyboard focus (:focus-visible, after it) shows a ring.
+// A mouse click focuses a creature too, and Chromium would draw its own `:focus` outline round it, a gold square: that is
+// turned off first, so only keyboard focus (:focus-visible, after it) shows a ring.
 const ringCss = (pal) => `.grab:focus{outline:none}.grab:focus-visible{outline:2px solid ${pal.ring};outline-offset:2px}`;
 const handCss = (now) => `.of-hand{transform-box:view-box;transform-origin:500px 35px;animation:cr-spin 60s linear infinite;animation-delay:-${r2((now / 1000) % 60)}s}`;
 const shape = (d, fill, extra = '') => `<path d="${d}" fill="${fill}"${extra}/>`;

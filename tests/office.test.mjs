@@ -291,7 +291,7 @@ test('each look draws its own focus ring, at least 3:1 against its wall, its rug
   assert.notEqual(PALETTES.night.ring, PALETTES.yellow.ring)
 })
 
-// 0.6.2: a mouse click focuses a creature (tabindex="0") and Chromium drew its own gold `:focus` outline, a square round the
+// A mouse click focuses a creature (tabindex="0") and Chromium would draw its own gold `:focus` outline, a square round the
 // creature, while the look's ring is for keyboard focus alone. The plain-focus outline is turned off before the ring rule.
 test('a creature focused by a mouse click draws no outline; keyboard focus still draws the look\'s ring', () => {
   for (const look of LOOKS) {
@@ -427,44 +427,40 @@ test('the lively office stays plain vector, with no script and no event attribut
   }
 })
 
-// 0.6.2: the office fits its pane's width and height. A pane is told its size in cells alone; the desktop app's cell is 1ch by 1lh
-// of its body text, 8.4 by 20 CSS px. The frame takes the pane's width, and its height is the room's shape cut down to the rows
-// the rest of the board leaves free. The desktop fills the frame with the drawing at the room's shape (the svg's default `meet`),
-// so what shows is the room scaled to the smaller of the two ratios, centred: whole, never stretched, never clipped.
-const drawn = ({ width, height }) => {
-  const scale = Math.min(width / ROOM.w, height / ROOM.h)
-  return { w: ROOM.w * scale, h: ROOM.h * scale }
-}
-test('the office fits a narrow pane, half and full windows, a tall and a short pane: whole, at its shape, no scroll', () => {
+// The office fits its pane's width and height. A pane is told its size in cells alone; the desktop app's cell is 1ch by 1lh of its
+// body text, 8.4 by 20 CSS px. The frame takes the pane's width, and its height is the room's shape cut down to the px the rest of
+// the board leaves free. The desktop fills the frame with the drawing at the room's shape (the svg's default `meet`), centred, so
+// what shows is the room scaled to the smaller of the frame's two ratios: whole, never stretched, never clipped.
+const drawnScale = ({ width, height }) => Math.min(width / ROOM.w, height / ROOM.h)
+test('the office fits a narrow pane, half and full windows, a tall and a short pane: inside the pane, filling the side that binds', () => {
   assert.deepEqual(CELL, { w: 8.4, h: 20 })
-  // [name, columns, free rows, frame, which side binds]
+  // [name, columns, free px, frame, which side binds]
   const SIZES = [
-    ['narrow pane', 36, 30, { width: 302, height: 187 }, 'width'],
-    ['half window', 88, 33, { width: 739, height: 458 }, 'width'],
-    ['full window', 214, 33, { width: 1797, height: 660 }, 'height'],
-    ['tall pane', 60, 80, { width: 504, height: 312 }, 'width'],
-    ['short pane', 150, 12, { width: 1260, height: 240 }, 'height'],
+    ['narrow pane', 36, 600, { width: 302, height: 187 }, 'width'],
+    ['half window', 88, 660, { width: 739, height: 458 }, 'width'],
+    ['full window', 214, 660, { width: 1797, height: 660 }, 'height'],
+    ['tall pane', 60, 1600, { width: 504, height: 312 }, 'width'],
+    ['short pane', 150, 240, { width: 1260, height: 240 }, 'height'],
   ]
-  for (const [name, columns, rows, frame, bound] of SIZES) {
-    const fit = officeFit(columns, rows)
+  for (const [name, columns, freePx, frame, bound] of SIZES) {
+    const fit = officeFit(columns, freePx)
     assert.deepEqual(fit, frame, name)
-    // Inside the pane: no wider than its columns, no taller than its free rows, so nothing is clipped and nothing scrolls.
+    // Inside the pane: no wider than its columns, no taller than the free height, so nothing is clipped and nothing scrolls.
     assert.ok(fit.width <= columns * CELL.w, `${name}: wider than the pane`)
-    assert.ok(fit.height <= rows * CELL.h, `${name}: taller than the free rows`)
-    const room = drawn(fit)
-    assert.ok(Math.abs(room.w / room.h - ROOM.w / ROOM.h) < 1e-9, `${name}: not at the room's shape`)
+    assert.ok(fit.height <= freePx, `${name}: taller than the free height`)
     // It uses the room it has: the binding side is filled to the pixel the rounding leaves.
-    if (bound === 'width') assert.ok(fit.width - room.w < 1, `${name}: not the pane's full width`)
-    else assert.ok(fit.height - room.h < 1 && fit.height === rows * CELL.h, `${name}: not the free height`)
+    const scale = drawnScale(fit)
+    if (bound === 'width') assert.ok(fit.width - ROOM.w * scale < 1, `${name}: not the pane's full width`)
+    else assert.ok(fit.height === freePx && fit.height - ROOM.h * scale < 1, `${name}: not the free height`)
   }
 })
 
 test('with no free height known the office takes the pane\'s width; a pane too short for it keeps it 240 px wide and scrolls', () => {
   assert.deepEqual(officeFit(100), { width: 840, height: 521 })
-  // Fewer than 8 free rows (149 px) would draw the creatures too small to read: the office stops there.
-  assert.deepEqual(officeFit(100, 3), { width: 840, height: 149 })
-  assert.deepEqual(officeFit(100, -4), { width: 840, height: 149 })
+  // Under 149 px free the creatures would be too small to read: the office stops there.
+  assert.deepEqual(officeFit(100, 60), { width: 840, height: 149 })
+  assert.deepEqual(officeFit(100, -80), { width: 840, height: 149 })
   // Never past the engine's 4096 px, never under 1 px.
   assert.deepEqual(officeFit(1000), { width: 4096, height: 2540 })
-  assert.deepEqual(officeFit(0, 10), { width: 1, height: 1 })
+  assert.deepEqual(officeFit(0, 200), { width: 1, height: 1 })
 })

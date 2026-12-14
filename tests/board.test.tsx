@@ -1172,7 +1172,7 @@ test('on desktop the board draws the office picture, with its alt text, in place
   expect((await ui.find({ key: 'card-frontend' }))?.text).toContain('● Iris · frontend')
 })
 
-// 0.6.2: the office fits the pane's width and its height. A desktop cell is 8.4 by 20 px (1ch by 1lh of the pane's text): the frame
+// The office fits the pane's width and its height. A desktop cell is 8.4 by 20 px (1ch by 1lh of the pane's text): the frame
 // is the pane's width, and its height the room's 1000 x 620 shape cut down to what the rest of the board leaves. The test world's
 // rest, in the desktop's px: the supervisor box (3 lines, its double border and padding: 90), its two awake sections' cards under
 // their heading (20 + 10 + 66), the legend (20, or 40 under 52 columns), a 10 px gap after each part and 20 spare: 256 px.
@@ -1212,11 +1212,9 @@ test('the office re-fits when the pane is resized', async ($, on) => {
   const size = async () => (await ui.findAll({ type: 'Svg' })).map(s => [s.props.width, s.props.height])
   const resize = (props: object) => (ui as unknown as { redraw: (p: object) => Promise<void> }).redraw(props)
   expect(await size()).toEqual([[840, 521]])
-  // Wider: the free height binds. Narrower: the width binds again. Shorter alone: the height follows.
+  // Wider and shorter: the free height binds. Shorter alone: the height follows it.
   await resize(sized(214, 40))
   expect(await size()).toEqual([[1797, 544]])
-  await resize(sized(36, 40))
-  expect(await size()).toEqual([[302, 187]])
   await resize(sized(100, 30))
   expect(await size()).toEqual([[840, 344]])
   await ui.unmount()

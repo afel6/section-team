@@ -9,7 +9,8 @@ import { applyLook, DEFAULT_LOOK, DEFAULT_MOTION, describeLook, lookFile, NO_HOM
 import type { OfficeLook } from './lib/look.mjs'
 import { parseReport, PREFIX } from './lib/report.mjs'
 import { codeOf, MODE_OPTIONS, modeHint, modeSummary, notAFolder, savedLine, saveFailedLine, unknownModeLine, unreadableModeFile } from './mode-lines.mjs'
-import { officeAlt, officeFit, officeSvg, ORDER } from './office.mjs'
+import { boardOffice, cardWidth } from './board-fit.mjs'
+import { officeAlt, officeSvg, ORDER } from './office.mjs'
 import { trackOffice } from './office-track.mjs'
 import { dashboardCards, HIDE_MS, parseStatus, statusDir, statusRecord } from './sessions-model.mjs'
 
@@ -31,27 +32,6 @@ const COLOR = { asleep: 'inactive', running: 'suggestion', waiting: 'warning', d
 // A chat waiting for you is lit like a waiting section, a working one like a running section, an idle one like a sleeping section.
 const CHAT_COLOR = { 'needs-you': COLOR.waiting, working: COLOR.running, idle: COLOR.asleep } as const
 const CHAT_PILL: Record<SessionState, string> = { 'needs-you': 'needs you', working: 'working', idle: 'idle' }
-// Three cards across a wide pane, two across a narrow one.
-const cardWidth = (columns: number) => Math.max(18, Math.floor(columns / (columns >= 90 ? 3 : 2)) - 1)
-// The legend's five entries and their gaps, in cells: it wraps on a pane narrower than this.
-const LEGEND_CELLS = 52
-// The desktop app's board metrics in CSS px, read from its renderer: a 20 px line; a gap of 1 is half a line; a bordered box adds
-// its border and 12 px padding above and below (3 px double, 1 px otherwise). SPARE_PX covers one line wrapping unforeseen.
-const PX = { line: 20, gap: 10, doubleBox: 30, box: 26, spare: 20 }
-// What the rest of the desktop board takes of the pane's height, in px, so the office (officeFit) gets what is left and never
-// pushes the status out of sight. Cards wrap three or two to a row (cardWidth), each as tall as its group's tallest.
-const restPx = (columns: number, data: BoardData, awake: BoardCard[]) => {
-  const perRow = Math.max(1, Math.floor((columns + 1) / (cardWidth(columns) + 1)))
-  const groups = (['builder', 'advisor'] as const).map(kind => awake.filter(c => c.kind === kind)).filter(cards => cards.length > 0)
-  const cardPx = (cards: BoardCard[]) => PX.box + PX.line * (2 + Math.max(...cards.map(c => (c.tokens ? 1 : 0) + (c.helpersLine ? 1 : 0))))
-  const parts = [
-    PX.doubleBox + PX.line * (data.teamLine ? 4 : 3),
-    ...groups.map(cards => PX.line + PX.gap + Math.ceil(cards.length / perRow) * cardPx(cards)),
-    PX.line * Math.ceil(LEGEND_CELLS / Math.max(1, columns)),
-  ]
-  // A gap after each part: with the office, the board has one part more.
-  return parts.reduce((sum, px) => sum + px, PX.gap * parts.length + PX.spare)
-}
 const pad = (n: number) => String(n).padStart(2, '0')
 const today = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 
@@ -582,8 +562,7 @@ export const register: Register = on => {
     // Sections nobody woke are one line, not a card each; a heading is drawn only when it has a card under it.
     const awake = data.cards.filter(c => c.state !== 'asleep')
     // The office takes the pane's width and the height the rest leaves; the pane's resize draws the board again.
-    const rows = e.props.scroll?.bodyRows
-    const fit = officeFit(columns, rows === undefined ? undefined : rows - restPx(columns, data, awake) / PX.line)
+    const fit = boardOffice(columns, e.props.scroll?.bodyRows, data.teamLine, awake)
     const picture = Svg !== undefined && office ? <Svg key="office" source={office.source} alt={office.alt} {...fit} isInteractive /> : null
     const width = cardWidth(columns)
     const card = (c: BoardCard) => (

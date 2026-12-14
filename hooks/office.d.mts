@@ -3,7 +3,7 @@ export const SEATED: Set<string>
 export const WALK_MS: number
 export const ROOM: { w: number; h: number }
 export const CELL: { w: number; h: number }
-export function officeFit(columns: number, freeRows?: number): { width: number; height: number }
+export function officeFit(columns: number, freePx?: number): { width: number; height: number }
 export const PALETTES: Record<string, Record<string, string>>
 export const LOOKS: string[]
 export const MOTIONS: string[]
