@@ -8,7 +8,7 @@ A Claude Code plugin that turns every session into a **supervisor** of a small e
 
 *The board's office, drawn by the plugin's own code: one creature per builder section ([names](docs/how-it-works.md#team-board)).*
 
-Current version: 0.6.0. What changed: [CHANGELOG.md](CHANGELOG.md).
+Current version: 0.6.1. What changed: [CHANGELOG.md](CHANGELOG.md).
 
 ## Quickstart
 **Who it is for:** multi-area Node.js builds where you want a reviewer gate and saved reports, on a usage plan with room. Every job, even a question, wakes an Opus section, so it is not for Q&A or quick edits.
@@ -108,7 +108,7 @@ Lean, the third, was removed in 0.3.0 (a saved `lean` runs as Balanced, with one
 
 ## Team Board
 - The strip (who is awake, tokens, helpers, the mode picker), `/team` (one box per awake section, with its grade) and `/chats` (one card per open chat) use the early-access Mods API, tested on Claude Code 2.1.318. If the board does not load, one line per session says so: "section-team: the Team Board did not load or is failing in this session (Claude Code's early-access Mods API); /team and the Mode picker are unavailable, and .team/mode.json still sets the mode." Without the board you can still turn the team off with `{"mode": "off"}` in `.team/mode.json`.
-- Outside the terminal the board shows an office with a creature per builder. Press one to squish, click to fling (not VS Code). Not yet tried by hand on VS Code or mobile, nor the fling on desktop. The terminal keeps the text board. Names and looks (`/team name`, `/team office`): [details](docs/how-it-works.md#team-board).
+- Outside the terminal the board shows an office with a creature per builder. Each hops on hover; press to squish, click to fling (not VS Code). This version is untried by hand on desktop, VS Code and mobile. The terminal keeps the text board. Names and looks (`/team name`, `/team office`): [details](docs/how-it-works.md#team-board).
 
 ## Sections
 Builders: frontend, backend, database, testing, security, devops, uiux, docs, ai-llm, mobile. Advisors, which change no project files: ai-engineer, data-scientist, plan-advisor. In full: [docs/how-it-works.md](docs/how-it-works.md#sections).

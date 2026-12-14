@@ -2,6 +2,17 @@
 
 Each release's full notes are on the [GitHub releases page](https://github.com/afel6/section-team/releases).
 
+## 0.6.1 (2026-12-14)
+
+**Board**
+- The office fills the pane. The desktop app drew it only about 300 px wide; it now gets a size from the pane's width, about 8 px a column, 480 to 1000 px wide at the room's 1000 x 620 shape. The terminal keeps the text board.
+- Free creatures wander the whole floor between the two rows, across, up, down and on the diagonal, each on its own loop of three or four stops with pauses, eased at its own pace. The loop is seeded by the desk, so a redraw never moves a creature, and it stays clear of the desks and far enough from the walls that a fling stays in the room. Walking to the desk and back, and the fling, work as before.
+- Hover a creature: it hops with a squash and stretch, a heart pops over it, and a tooltip names it with its section and state. Pressing still squishes it and a click still flings it.
+- Over the empty floor, the creatures' eyes turn toward the pointer (twelve unseen hover zones under the crew).
+- With reduced motion on, the creatures stand still: no wander, walk or hop, and a hovered creature shows its heart without moving.
+- Lighter motion: only transform and opacity animate, only the groups that travel get `will-change: transform`, and sleeping creatures no longer carry a grey filter while they move. A typical office is about 64,100 characters, up from about 51,800 (the limit is 131,072).
+- Both looks, night (the default) and yellow (`/team office yellow`), draw all of this. Not yet tried by hand in the desktop app; checked in a Chromium browser.
+
 ## 0.6.0 (2026-12-14)
 
 **Upgrading from 0.5.1**
