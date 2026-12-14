@@ -75,7 +75,7 @@ Install with `/plugin install section-team --marketplace afel6/section-team`, or
 - **Every project, still installed:** `claude plugin disable section-team@section-team`; `claude plugin enable section-team@section-team` turns it back on. Installed with `--scope local`: add `--scope local` to both.
 - **Remove it:** `claude plugin uninstall section-team@section-team` (user scope is its default), or `claude plugin uninstall section-team@section-team --scope local` for a local install (a plain `uninstall` of a local install fails). Then `claude plugin marketplace remove section-team`.
 - **What stays behind** (delete by hand): `.team/` and `.claude/agent-memory-local/` in each project, the two `.git/info/exclude` lines, `~/.claude/section-team/` and skills you installed.
-- **Install record, 2026-12-14** (release branch, Windows 11, Claude Code 2.1.345 and 2.1.318): strict validation and the board tests (92 pass, 0 fail) passed on both; user-scope, local-scope and GitHub `--scope local` installs installed, disabled and uninstalled with exit 0 ([details](docs/how-it-works.md#requirements-in-detail)).
+- **Install record, 2026-12-14** (release branch, Windows 11, Claude Code 2.1.318 to 2.1.345): strict validation and board tests (93 pass, 0 fail) passed at both ends; user-scope, local-scope and GitHub `--scope local` installs (2.1.335) installed, disabled and uninstalled, exit 0 ([details](docs/how-it-works.md#requirements-in-detail)).
 
 ## Results
 **Round nx (2026-11-23), the newest.** **solo** is plain Claude Code (plugin off), **base** is section-team v0.5.1 and **team** is v0.6.0-rc.1, which added a direct tier (L1) for small fixes, both in Balanced.

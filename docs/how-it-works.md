@@ -50,7 +50,8 @@ Section heads do not see your user rules (your global `CLAUDE.md` can cost many 
 ## Requirements in detail
 - Node.js 22.3 or later (or 20.16 or later) on your PATH for the hooks and tests, because they use `process.getBuiltinModule`, and git 2.31 or later. CI runs `npm test`, the agent-file check and the bench tests on Linux, macOS and Windows with Node 26, and `npm test` on Node 20.16 and 22.3. Session start prints a notice, once per Claude Code version, when that version is outside the tested range 2.1.318 to 2.1.345. The Team Board tests (`npm run test:board`) and plugin validation (`npm run validate`) need the Claude Code CLI: CI runs both on versions in the tested range in a job whose failure fails the build, and they run locally.
 - The README's disable and uninstall commands are the ones `claude plugin --help` lists on Claude Code 2.1.318. Install record, taken on the release branch on 2026-12-14 (Windows 11):
-  - On Claude Code 2.1.345 and on 2.1.318, `claude plugin validate --strict .` exited 0, and the board tests passed 92 and failed 0.
+  - On Claude Code 2.1.345, 2.1.335 and 2.1.318, `claude plugin validate --strict .` exited 0, and the board tests passed 93 and failed 0.
+  - The installs below ran on Claude Code 2.1.335, each with a clean `CLAUDE_CONFIG_DIR`.
   - An isolated marketplace install from the release branch, at user scope: `claude plugin marketplace add`, `install`, `list` (section-team at 0.6.0, enabled, no errors), `disable`, `enable` and `uninstall` all exited 0.
   - At local scope, in a temporary git project: `install`, `disable --scope local` and `uninstall --scope local` exited 0.
   - The one-command GitHub install (`main` still served 0.5.1 then) with `--scope local`: `install`, `disable` and `uninstall` exited 0. A plain `uninstall` of a local install fails; it needs `--scope local`.
