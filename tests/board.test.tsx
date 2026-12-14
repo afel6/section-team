@@ -561,11 +561,10 @@ test('HOME serves when USERPROFILE is unset or empty', async ($, on) => {
   expect(seen.writes.map(w => w.path)).toEqual([`${DRIVE}/Users/h/.claude/section-team/sessions/s1.json`])
 })
 
-for (const [platform, home] of [['linux', 'h'], ['macos', 'h'], ['wsl', 'h'], ['windows', 'u']] as const) {
+for (const [platform, os, home] of [['linux', undefined, 'h'], ['macos', undefined, 'h'], ['wsl', undefined, 'h'], ['windows', 'Windows_NT', 'u']] as const) {
   test(`with both USERPROFILE and HOME set, the status file goes under ${home === 'h' ? 'HOME' : 'USERPROFILE'} on ${platform}, as os.homedir() reads it`, async ($, on) => {
     const { clock, seen } = world(on)
-    seen.platform = platform
-    seen.env = { USERPROFILE: `${DRIVE}/Users/u`, HOME: `${DRIVE}/Users/h` }
+    seen.env = { OS: os, USERPROFILE: `${DRIVE}/Users/u`, HOME: `${DRIVE}/Users/h` }
     await $.session.start(START)
     await clock.advance(1000)
     expect(seen.writes.map(w => w.path)).toEqual([`${DRIVE}/Users/${home}/.claude/section-team/sessions/s1.json`])
@@ -735,7 +734,7 @@ test('closing the Chats pane stops the poll reading the status folder, and /chat
   const reads = { lists: 0 }
   const $ = {
     clock: { every: (_ms: number, run: () => void) => { tick = run; return {} }, now: async () => T0 },
-    env: { get: async (name: string) => (name === 'USERPROFILE' ? HOME : undefined) },
+    env: { get: async (name: string) => ({ OS: 'Windows_NT', USERPROFILE: HOME } as Record<string, string>)[name] },
     fs: { list: async () => { reads.lists += 1; return [] }, read: async () => '' },
     ui: { open: async () => ({ isPlaced: true }), log: () => {} },
   }

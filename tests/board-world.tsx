@@ -33,7 +33,7 @@ const agent = (a: Sketch): AgentInfo => ({ kind: 'local_agent', taskStatus: 'run
 export function world(on: On, now = 0) {
   const clock = mock.clock(on, { now })
   const seen = { listed: '', opened: [] as string[], agentList: 0, runs: [] as { argv: readonly string[]; timeoutMs?: number }[], logs: [] as { text: string; to: string }[], denySpawn: false,
-    writes: [] as { path: string; text: string }[], env: { USERPROFILE: HOME } as Record<string, string | undefined>, platform: undefined as 'macos' | 'windows' | 'wsl' | 'linux' | 'unknown' | undefined, sessionId: 's1', denyWrite: undefined as string | undefined, registered: [] as string[],
+    writes: [] as { path: string; text: string }[], env: { OS: 'Windows_NT', USERPROFILE: HOME } as Record<string, string | undefined>, sessionId: 's1', denyWrite: undefined as string | undefined, registered: [] as string[],
     // The status folder the /chats pane reads: file texts by name (mtimes by name, T0 when not given), a refusal, and what was asked of it.
     chats: { files: {} as Record<string, string>, mtimes: {} as Record<string, number>, deny: undefined as string | undefined, lists: 0, reads: [] as string[] },
     agents: undefined as readonly Sketch[] | undefined, spawnAnswer: undefined as ((e: { subagentType: string; parentAgentId?: string }) => { model: string; agentId?: string }) | undefined, stepUsage: null as unknown,
@@ -49,7 +49,6 @@ export function world(on: On, now = 0) {
   on('session.cwd', async () => ({ value: seen.cwd }))
   on('session.root', async () => ({ value: seen.projectRoot }))
   on('session.id', async () => ({ value: seen.sessionId }))
-  on('session.info', async () => ({ value: { transcriptPath: '', platform: seen.platform } }))
   on('env.get', async (_$, e) => ({ value: seen.env[e.name] }))
   on('fs.write', async (_$, e) => {
     if (seen.denyWrite) return { deny: seen.denyWrite }
