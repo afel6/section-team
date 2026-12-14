@@ -38,6 +38,19 @@ test('outside git, /team mode saves at the session project root, not the folder 
   expect(modeWrites(seen).map(w => w.path)).toEqual([MODE_PATH])
 })
 
+test('in a git layout other than <repo>/.git, /team mode saves at the checkout top, where the command hooks read it', async ($, on) => {
+  const { seen } = world(on)
+  seen.gitCommon = `${DRIVE}/store.git`
+  seen.gitTop = PROJECT
+  seen.cwd = `${PROJECT}/src/deep`
+  seen.projectRoot = `${PROJECT}/src/deep`
+
+  await $.session.start(START)
+  await team($ as never, 'mode max')
+  expect(modeWrites(seen).map(w => w.path)).toEqual([MODE_PATH])
+  expect(seen.runs.map(r => r.argv.at(-1))).toEqual(['--git-common-dir', '--show-toplevel'])
+})
+
 test('/team mode shows the current mode and the two modes, and a broken file says so', async ($, on) => {
   const { seen } = world(on)
 

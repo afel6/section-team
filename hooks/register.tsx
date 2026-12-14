@@ -35,11 +35,17 @@ const cardWidth = (columns: number) => Math.max(18, Math.floor(columns / (column
 const pad = (n: number) => String(n).padStart(2, '0')
 const today = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 
-// The git main root, as the command hooks find it; outside git, the session's project root, never the folder the session moved to.
+// The root by the command hooks' rule (paths.mjs projectRoot): the folder above the git common dir when that is a .git folder; in any
+// other git layout (a git dir kept elsewhere, a submodule) the checkout's top folder; outside git, the session's project root, never
+// the folder the session moved to.
 async function findRoot($: EngineInterface, cwd: string, sessionRoot: string): Promise<string> {
-  const result = await $.process.run(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd, timeoutMs: GIT_TIMEOUT_MS }).catch(() => undefined)
-  const common = result?.exitCode === 0 ? result.stdout.trim() : ''
-  return /[\\/]\.git$/.test(common) ? common.replace(/[\\/]\.git$/, '') : sessionRoot
+  const git = async (...args: string[]) => {
+    const result = await $.process.run(['git', 'rev-parse', ...args], { cwd, timeoutMs: GIT_TIMEOUT_MS }).catch(() => undefined)
+    return result?.exitCode === 0 ? result.stdout.trim() : ''
+  }
+  const common = await git('--path-format=absolute', '--git-common-dir')
+  if (/[\\/]\.git$/.test(common)) return common.replace(/[\\/]\.git$/, '')
+  return (common === '' ? '' : await git('--show-toplevel')) || sessionRoot
 }
 
 // The one root the board's reports, the strip and /team mode use. A /cd or a host's directory change raises no event, so each use
