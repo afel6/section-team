@@ -193,8 +193,22 @@ async function refresh($: EngineInterface, ctx: Ctx) {
   await writeStatus($, ctx)
 }
 
-// The person's home folder, where the status files live. An empty USERPROFILE is not a home.
-const homeDir = async ($: EngineInterface) => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME'))
+// The engine's operating system, or undefined when it cannot say.
+const platformOf = async ($: EngineInterface) => {
+  try {
+    return (await $.session.info()).platform
+  } catch {
+    return undefined
+  }
+}
+
+// The person's home folder, where the status files live: the one os.homedir() gives the command hooks, so USERPROFILE on Windows and HOME
+// elsewhere. An engine that cannot name its system tries USERPROFILE first; an empty USERPROFILE is not a home.
+const homeDir = async ($: EngineInterface) => {
+  const platform = await platformOf($)
+  const posix = platform === 'macos' || platform === 'linux' || platform === 'wsl'
+  return (posix ? undefined : await $.env.get('USERPROFILE')) || (await $.env.get('HOME'))
+}
 
 // The status file the /chats dashboard reads, one per session id under the home folder. It is written when anything but updatedAt changes,
 // and every HEARTBEAT_MS while working, so a session that died goes stale. A session waiting for you is not rewritten: its updatedAt freezes
