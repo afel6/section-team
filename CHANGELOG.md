@@ -5,6 +5,8 @@ Each release's full notes are on the [GitHub releases page](https://github.com/a
 ## 0.6.2 (2026-12-14)
 
 **Board**
+- The office fits its pane, width and height. It takes the pane's full width at the room's 1000 x 620 shape; on a pane too short for that it takes the height the supervisor, the cards and the legend leave, centred, so the whole office and the status show without scrolling. It fits again when you resize the window or the pane. A pane gives its size in cells alone, and the desktop app's cell (1ch by 1lh of its 14 px text) is 8.4 by 20 CSS px; 0.6.1 took 8 px a column and the width alone. Under 149 px of free height (240 px wide) the office stops shrinking and the pane scrolls.
+- Checked in a Chromium page laid out with the desktop app's own pane CSS (font, cell, gaps, borders, the sandboxed frame), at a narrow pane, half and full windows, a tall and a short pane: no scrolling, no clipping, the office at its shape. Not tried by hand in the desktop app; VS Code and mobile cells were not measured.
 - A creature you click no longer gets a gold square round it. A click focuses the creature (it can take keyboard focus since 0.6.1), and Chromium drew its own focus outline for that; the office now turns that outline off and keeps its own ring, in the look's colour, for keyboard focus (Tab) alone. Checked in a Chromium browser: after a click the outline is `none`, after Tab it is the yellow look's navy ring.
 
 ## 0.6.1 (2026-12-14)
