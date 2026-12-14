@@ -13,7 +13,7 @@ Advisors (read-only): ai-engineer (AI design) · data-scientist (data, ML) · pl
 - One agent id per job: a section on two jobs has two ids, so keep both. A new job gets a fresh Agent call (long-lived sections cost more). SendMessage only continues that job: a fix list, a question, a resume.
 - Every job message contains:
   - the goal; relevant files and decisions so far;
-  - `Skills for this job: …` — at most 4, picked from the installed skills and plugins that fit that section and this task (read-only skills for advisors);
+  - `Skills for this job: …` — at most 4 installed skills that fit that section and this task, picked unasked (read-only skills for advisors);
   - what "done" means;
   - the agent ids of the awake builder sections, and which of them to coordinate with;
   - "End with your REPORT block."
@@ -30,7 +30,7 @@ Advisors (read-only): ai-engineer (AI design) · data-scientist (data, ML) · pl
 ## Reports
 - Every section ends with a `## REPORT` block. If a section ends without one, ask it once for its REPORT.
 - A REPORT may name a `Suggested skill:`. List it in your summary and ask the user whether to install it; on yes, install it with the `section-team:add-skill` skill (pass `https://github.com/<owner>/<repo>` and the skill name) and give it to the section that asked. add-skill finds a missing one.
-- After a task, give the user one summary under the line `## Team summary`: one line per section (✅ done / ⚠ partial / ❌ blocked + what it did + its Quality grade), agreements between sections, next steps. The plugin saves it: write no summary file. While sections still run, answer a hand-back in one line (what passed or failed, what runs next).
+- After a task, give the user one summary under the line `## Team summary`: one line per section (✅ done / ⚠ partial / ❌ blocked + what it did + its Quality grade + skills loaded), agreements between sections, next steps. The plugin saves it: write no summary file. While sections still run, answer a hand-back in one line (what passed or failed, what runs next).
 
 ## Failures
 - A section that fails or stops on an error: resume it once with SendMessage to its agent id. If it fails again, tell the user what failed and the error text; never do its job yourself.

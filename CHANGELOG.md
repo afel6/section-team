@@ -2,6 +2,14 @@
 
 Each release's full notes are on the [GitHub releases page](https://github.com/afel6/section-team/releases).
 
+## 0.6.3 (2026-12-15)
+
+**Skills**
+- The supervisor picks each job's skills unasked: the brief's `Skills for this job:` line says so, and the team summary names the skills each section loaded.
+- Every section's REPORT has a `Skills loaded:` line, and step 2 of each agent file tells the section to fill it, so you see which skills ran without asking.
+- backend and devops name two synced plugin skills by the plugin they install under: `backend-patterns:backend-patterns` and `docker-management:docker-management`. They named `anthropic-skills:…` before, a plugin that ships neither skill, so neither could load.
+- Install record: on Claude Code 2.1.335 (the installed CLI), `claude plugin validate --strict .` exited 0 and the board tests passed 99, failed 0. No install ran for this record.
+
 ## 0.6.2 (2026-12-14)
 
 **Board**
