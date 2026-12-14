@@ -647,7 +647,9 @@ test('the bug report asks for the Plugin: line and the install method, not a com
   const form = read('.github/ISSUE_TEMPLATE/bug_report.yml')
   assert.ok(!form.includes('section-team commit'), 'no commit field')
   const plugin = form.split('id: plugin-line')[1]?.split('  - type:')[0] ?? ''
-  assertIncludes(plugin, ['Plugin:', '.team/reports/', 'version and mode', 'required: true'], 'Plugin: line field')
+  assertIncludes(plugin, ['Plugin:', '.team/reports/', 'version and mode', '.claude-plugin/plugin.json', '"none"'], 'Plugin: line field')
+  // Optional: a user whose install or board failed has no reports to copy it from.
+  assert.ok(!plugin.includes('required: true'), 'the Plugin: line is optional')
   const install = form.split('id: install-method')[1]?.split('  - type:')[0] ?? ''
   assertIncludes(install, ['Install method', '- marketplace', '- clone', '- --plugin-dir', 'required: true'], 'install method dropdown')
   assert.ok(form.includes('  - type: dropdown\n    id: install-method'), 'a dropdown')
