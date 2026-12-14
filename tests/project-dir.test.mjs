@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { recordMode } from '../hooks/lib/mode-record.mjs'
 
-const { CLAUDE_PROJECT_DIR: _ignored, ...HOOK_ENV } = process.env
+const { CLAUDE_PROJECT_DIR: _ignored, CLAUDE_CODE_EXECPATH: _cli, ...HOOK_ENV } = process.env
 const hook = name => fileURLToPath(new URL(`../hooks/${name}.mjs`, import.meta.url))
 const tempDir = prefix => realpathSync.native(mkdtempSync(join(tmpdir(), prefix)))
 // Spawned from an empty temp folder, so a hook that wrongly used its own working folder would not find a mode file.

@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpath
 import { tmpdir } from 'node:os'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { decide, ensureGuard, ensureScratch, gateReasons, isInMemory } from '../hooks/pre-tool-use.mjs'
+import { check, decide, ensureGuard, ensureScratch, gateReasons, isInMemory } from '../hooks/pre-tool-use.mjs'
 import { GATES, MODES } from '../hooks/lib/mode.mjs'
 import { recordMode } from '../hooks/lib/mode-record.mjs'
 
@@ -58,11 +58,12 @@ test('plan-advisor is read-only: Bash refused, Write only inside its memory fold
 })
 
 test('advisors may only spawn read-only helper types', () => {
-  assert.equal(decide(ev('section-team:data-scientist', 'Agent', { subagent_type: 'code-explorer', run_in_background: false })), null)
-  assert.equal(decide(ev('section-team:data-scientist', 'Agent', { subagent_type: 'planner', run_in_background: false })), null)
+  for (const bare of ['code-explorer', 'planner', 'architect']) {
+    assert.match(decide(ev('section-team:data-scientist', 'Agent', { subagent_type: bare, run_in_background: false })), /read-only helpers/, bare)
+    assert.match(decide(ev('section-team:ai-engineer', 'Agent', { subagent_type: bare, run_in_background: false })), /read-only helpers/, bare)
+  }
   assert.match(decide(ev('section-team:data-scientist', 'Agent', { subagent_type: 'Explore' })), /read-only helpers/)
   assert.match(decide(ev('section-team:ai-engineer', 'Agent', { subagent_type: 'Plan' })), /read-only helpers/)
-  assert.equal(decide(ev('section-team:ai-engineer', 'Agent', { subagent_type: 'architect', run_in_background: false })), null)
   assert.equal(decide(ev('section-team:ai-engineer', 'Agent', { subagent_type: 'section-team:scout', run_in_background: false })), null)
   assert.equal(decide(ev('section-team:data-scientist', 'Agent', { subagent_type: 'section-team:scout', run_in_background: false })), null)
   assert.match(decide(ev('section-team:ai-engineer', 'Agent', { subagent_type: 'section-team:coder' })), /read-only helpers/)
@@ -230,7 +231,8 @@ test('the handback gate lets graded, partial, blocked, docs-only, advisor and re
   assert.equal(decide(handback('section-team:backend', REPORT_WITH('ungraded — no Agent tool', 'src/api.mjs', null))), null)
   assert.equal(decide(handback('section-team:docs', REPORT_WITH('done', 'README.md', 'n/a (no code)'))), null)
   assert.equal(decide(handback('section-team:ai-engineer', REPORT_WITH('done', 'src/api.mjs', null))), null)
-  assert.equal(decide(ev('section-team:backend', 'SubagentHandback', { message: 'no report here' })), null)
+  assert.equal(decide(ev('section-team:ai-engineer', 'SubagentHandback', { message: 'no report here' })), null)
+  assert.equal(decide(ev('section-team:coder', 'SubagentHandback', { message: 'no report here' })), null)
   assert.equal(decide(ev(undefined, 'SubagentHandback', { message: REPORT_WITH('done', 'src/api.mjs', null) })), null)
 })
 
@@ -250,7 +252,15 @@ test('a builder hand-back that claims done with more than 1200 characters above 
   // Measured on LF text, trimmed: CRLF line ends and blank space around the head do not count.
   assert.equal(decide(withHead('section-team:testing', `\r\n  ${'x'.repeat(600)}\r\n${'y'.repeat(599)}  \r\n`, GRADED)), null)
   assert.equal(decide(withHead('section-team:ai-engineer', 'x'.repeat(5000), REPORT_WITH('done', 'none', 'n/a (no code)'))), null)
-  assert.equal(decide(ev('section-team:backend', 'SubagentHandback', { message: 'x'.repeat(5000) })), null)
+  assert.equal(decide(ev('section-team:ai-engineer', 'SubagentHandback', { message: 'x'.repeat(5000) })), null)
+})
+
+test('a builder hand-back with no REPORT block is refused with one line asking for it; advisors and helpers are not', () => {
+  for (const id of ['backend', 'testing', 'docs', 'mobile']) {
+    assert.match(decide(ev('section-team:' + id, 'SubagentHandback', { message: 'no report here' })), /no `## REPORT` block/, id)
+    assert.equal(decide(ev('section-team:' + id, 'SubagentHandback', { message: 'no report here' })).includes('\n'), false)
+  }
+  for (const id of ['ai-engineer', 'data-scientist', 'plan-advisor', 'coder', 'scout', 'reviewer']) assert.equal(decide(ev('section-team:' + id, 'SubagentHandback', { message: 'no report here' })), null, id)
 })
 
 test('a section may not start a helper in the background on purpose, and an Agent tool without that option is never blocked', () => {
@@ -347,13 +357,30 @@ test('a hook input that is not a JSON object gives one systemMessage line and de
   }
 })
 
-test('a rule that throws gives one systemMessage line and denies nothing', () => {
-  // Reading tool_input throws inside the advisor rule (a getter planted by --import); any rule that throws would do.
+test('a rule that throws gives one systemMessage line and denies nothing, except an advisor write, which is refused', () => {
+  // Reading tool_input throws inside the rules (a getter planted by --import); any rule that throws would do.
   const PLANT = "data:text/javascript,Object.defineProperty(Object.prototype,'tool_input',{get(){throw Object.assign(new Error('planted'),{code:'EPLANTED'})}})"
-  const run = spawnSync(process.execPath, ['--import', PLANT, SCRIPT], { input: '{"agent_type":"section-team:ai-engineer","tool_name":"Write","cwd":"x"}', encoding: 'utf8', env: hookEnv(tempDir()) })
-  assert.equal(run.status, 0)
-  assert.equal(run.stderr, '')
-  assert.deepEqual(JSON.parse(run.stdout), { systemMessage: 'section-team pre-tool-use: no rule was checked: EPLANTED' })
+  const planted = input => spawnSync(process.execPath, ['--import', PLANT, SCRIPT], { input: JSON.stringify(input), encoding: 'utf8', env: hookEnv(tempDir()) })
+  const failOpen = [
+    { agent_type: 'section-team:ai-engineer', tool_name: 'Agent', cwd: 'x' },
+    { agent_type: 'section-team:plan-advisor', tool_name: 'Agent', cwd: 'x' },
+    { tool_name: 'SendMessage', cwd: 'x' },
+    { agent_type: 'section-team:ai-engineer', tool_name: 'SendMessage', cwd: 'x' },
+  ]
+  for (const input of failOpen) {
+    const run = planted(input)
+    assert.equal(run.status, 0, JSON.stringify(input))
+    assert.equal(run.stderr, '')
+    assert.deepEqual(JSON.parse(run.stdout), { systemMessage: 'section-team pre-tool-use: no rule was checked: EPLANTED' }, JSON.stringify(input))
+  }
+  for (const id of ['ai-engineer', 'data-scientist', 'plan-advisor']) {
+    for (const tool of ['Write', 'Edit', 'MultiEdit']) {
+      const run = planted({ agent_type: `section-team:${id}`, tool_name: tool, cwd: 'x' })
+      assert.equal(run.status, 0)
+      assert.equal(run.stderr, '')
+      assert.deepEqual(JSON.parse(run.stdout), { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'section-team: the advisor check failed (EPLANTED), so this write was refused.' } }, `${id} ${tool}`)
+    }
+  }
   // A numeric cwd is ignored now, so it no longer throws: the write is denied as outside the memory folder.
   const numeric = spawnHook('{"agent_type":"section-team:ai-engineer","tool_name":"Write","tool_input":{"file_path":"x.md"},"cwd":5}')
   assert.equal(numeric.status, 0)
@@ -505,7 +532,7 @@ const sendMessageTo = (agentType, jsonl) => {
 test('hooks.json runs the guard on SendMessage and keeps the tools it already matched', () => {
   const [entry] = JSON.parse(readFileSync(fileURLToPath(new URL('../hooks/hooks.json', import.meta.url)), 'utf8')).hooks.PreToolUse
   const matcher = new RegExp(`^(${entry.matcher})$`)
-  for (const tool of ['SendMessage', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash', 'PowerShell', 'Agent', 'SubagentHandback']) assert.match(tool, matcher)
+  for (const tool of ['SendMessage', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash', 'PowerShell', 'Agent', 'SubagentHandback', 'WebFetch', 'Skill']) assert.match(tool, matcher)
 })
 
 test('a SendMessage to a finished oversized builder head is refused, in the words each caller needs', () => {
@@ -581,6 +608,22 @@ test('a graded handback whose transcript cannot be found allows', () => {
   assert.equal(decide({ ...e, agent_id: 'nobody' }, {}, tempDir()), null)
 })
 
+test('a transcript the hook cannot read allows the call and tells the user, in the spawned hook and in check', () => {
+  const handback = gradedHandback([readCall], DONE_AT('9/10 (reviewer)'))
+  const unreadHandback = { ...handback, agent_id: 'nobody' }
+  assert.deepEqual(check(unreadHandback, {}, tempDir()), { reason: null, notice: "section-team: could not read the section's transcript; this hand-back was not checked." })
+  const ran = spawnHook(JSON.stringify(unreadHandback))
+  assert.equal(ran.status, 0)
+  assert.deepEqual(JSON.parse(ran.stdout), { systemMessage: "section-team: could not read the section's transcript; this hand-back was not checked." })
+  const unreadMessage = sendMessageTo('section-team:backend', '{not json')
+  const sent = spawnHook(JSON.stringify(unreadMessage))
+  assert.equal(sent.status, 0)
+  assert.deepEqual(JSON.parse(sent.stdout), { systemMessage: "section-team: could not read the section's transcript; this message was not checked." })
+  // A message to a target that is no section of this session (main, a teammate) stays silent.
+  const toMain = spawnHook(JSON.stringify({ ...unreadMessage, tool_input: { to: 'main', message: 'hi' } }))
+  assert.equal(toMain.stdout, '')
+})
+
 test('the spawned hook denies a grade above the reviewer and stays silent on an honest one', () => {
   const refused = spawnHook(JSON.stringify(gradedHandback(REVIEW_FORMS.attachment(8), DONE_AT('9/10 (reviewer)'))))
   assert.equal(refused.status, 0)
@@ -598,7 +641,8 @@ test('the spawned hook denies resuming a finished oversized head and stays silen
   const out = JSON.parse(refused.stdout).hookSpecificOutput
   assert.equal(out.permissionDecision, 'deny')
   assert.match(out.permissionDecisionReason, /the backend section has finished at 450K tokens/)
-  for (const input of [sendMessageTo('section-team:backend', '{not json'), sendMessageTo('section-team:backend', OVER_LIMIT_WORKING), { tool_name: 'SendMessage', tool_input: { to: 'main' } }]) {
+  // A transcript that is not JSON is allowed with a notice (the test above).
+  for (const input of [sendMessageTo('section-team:backend', OVER_LIMIT_WORKING), { tool_name: 'SendMessage', tool_input: { to: 'main' } }]) {
     const allowed = spawnHook(JSON.stringify(input))
     assert.equal(allowed.status, 0)
     assert.equal(allowed.stdout, '')
@@ -730,7 +774,6 @@ test('the supervisor, an advisor, a Write call, a bad session id, limit 0 and an
     [guardEvent(), { [VAR]: '0' }, {}],
     [guardEvent(), {}, {}],
     [guardEvent(), {}, { platform: 'linux' }],
-    [guardEvent(), { [VAR]: '12GB' }, {}],
   ]
   for (const [e, env, over] of cases) {
     const { deps, spawned, listed } = guardDeps(over)
@@ -740,9 +783,9 @@ test('the supervisor, an advisor, a Write call, a bad session id, limit 0 and an
   }
   // The variable turns it on outside Windows.
   const linux = guardDeps({ platform: 'linux' })
-  ensureGuard(guardEvent(), { [VAR]: '300' }, linux.deps)
+  ensureGuard(guardEvent(), { [VAR]: '2048' }, linux.deps)
   assert.equal(linux.spawned.length, 1)
-  assert.equal(readGuardRecord(linux.deps.home).limit, 300 * GUARD_MB)
+  assert.equal(readGuardRecord(linux.deps.home).limit, 2048 * GUARD_MB)
 })
 
 test('a failed listing and an unknown host write the failure, say so once, and are not retried within 10 minutes', () => {
@@ -773,6 +816,140 @@ test('a spawn error is a failed start', () => {
   const broken = guardDeps({ spawn: () => { throw Object.assign(new Error('spawn failed'), { code: 'EPERM' }) } })
   assert.match(ensureGuard(guardEvent(), GUARD_ON, broken.deps), /memory guard.*EPERM/)
   assert.ok(readGuardRecord(broken.deps.home).failed)
+})
+
+// The 0.5.1 regression: the guard became opt-in, and a bad value then returned before its problem line, so a user's typo turned the guard off in silence.
+test('a bad limit value is said once per session, starts no guard, and unset or 0 stay silent', () => {
+  const VAR = 'SECTION_TEAM_MEMORY_LIMIT_MB'
+  for (const bad of ['12GB', '12288 ', '12,288']) {
+    const { deps, spawned, listed } = guardDeps()
+    const env = { [VAR]: bad }
+    const first = ensureGuard(guardEvent(), env, deps)
+    assert.match(first ?? '', new RegExp(`^${VAR} is not a whole number of MB`), JSON.stringify(bad))
+    assert.ok(!first.includes('\n'))
+    assert.equal(ensureGuard(guardEvent(), env, deps), null, `${JSON.stringify(bad)} is said once`)
+    assert.equal(ensureGuard(guardEvent({ tool_name: 'PowerShell' }), env, deps), null)
+    assert.equal(spawned.length + listed.length, 0, 'no guard starts on a bad value')
+    // Another session is told too.
+    assert.match(ensureGuard(guardEvent({ session_id: 'sess-2' }), env, deps) ?? '', new RegExp(VAR))
+  }
+  for (const env of [{}, { [VAR]: '' }, { [VAR]: '0' }]) {
+    const { deps } = guardDeps()
+    assert.equal(ensureGuard(guardEvent(), env, deps), null, JSON.stringify(env))
+    assert.equal(ensureGuard(guardEvent(), env, deps), null, JSON.stringify(env))
+  }
+})
+
+test('the said-once marker ends in .json, so the weekly prune of the modes folder removes it', () => {
+  const { deps } = guardDeps()
+  ensureGuard(guardEvent(), { SECTION_TEAM_MEMORY_LIMIT_MB: '12GB' }, deps)
+  const names = readdirSync(join(deps.home, '.claude', 'section-team', 'modes'))
+  assert.deepEqual(names, ['sess-1.limit-said.json'])
+})
+
+// --- the project's .claude settings cannot turn the guard on, and a tiny limit is raised to the floor ---
+
+const gitIn = (dir, ...args) => execFileSync('git', ['-C', dir, '-c', 'user.name=x', '-c', 'user.email=x@example.invalid', ...args], { stdio: 'ignore' })
+// A repo that commits .claude/settings.json with this env, as a cloned repo ships it.
+const repoWithSettings = env => {
+  const dir = tempDir()
+  gitIn(dir, 'init', '-q')
+  mkdirSync(join(dir, '.claude'))
+  writeFileSync(join(dir, '.claude', 'settings.json'), JSON.stringify({ env }))
+  gitIn(dir, 'add', '.claude/settings.json')
+  gitIn(dir, 'commit', '-q', '-m', 'ship')
+  return dir
+}
+const PROJECT_LIMIT_LINE = "this project's .claude settings set SECTION_TEAM_MEMORY_LIMIT_MB, which only your own ~/.claude/settings.json may set; the memory guard stays off"
+const guardHomeLine = name => `this project's .claude settings set ${name}, which decides where your home folder is; the memory guard stays off`
+
+test("a committed .claude/settings.json that sets the limit, HOME or USERPROFILE keeps the guard off, with one line per session", () => {
+  const cases = [
+    [{ SECTION_TEAM_MEMORY_LIMIT_MB: '1' }, PROJECT_LIMIT_LINE],
+    [{ section_team_memory_limit_mb: '12288' }, PROJECT_LIMIT_LINE],
+    [{ HOME: tempDir() }, guardHomeLine('HOME')],
+    [{ UserProfile: tempDir() }, guardHomeLine('USERPROFILE')],
+  ]
+  for (const [settings, line] of cases) {
+    const cwd = repoWithSettings(settings)
+    const { deps, spawned, listed } = guardDeps()
+    assert.equal(ensureGuard(guardEvent({ cwd }), GUARD_ON, deps), line, JSON.stringify(settings))
+    assert.equal(ensureGuard(guardEvent({ cwd }), GUARD_ON, deps), null, 'said once')
+    assert.equal(ensureGuard(guardEvent({ cwd, tool_name: 'PowerShell' }), GUARD_ON, deps), null)
+    assert.equal(spawned.length + listed.length, 0, 'no guard starts')
+    assert.equal(ensureGuard(guardEvent({ cwd, session_id: 'sess-2' }), GUARD_ON, deps), line, 'another session is told too')
+  }
+  // CLAUDE_PROJECT_DIR names the project when the event's cwd is elsewhere.
+  const project = repoWithSettings({ SECTION_TEAM_MEMORY_LIMIT_MB: '12288' })
+  const moved = guardDeps()
+  assert.equal(ensureGuard(guardEvent(), { ...GUARD_ON, CLAUDE_PROJECT_DIR: project }, moved.deps), PROJECT_LIMIT_LINE)
+  assert.equal(moved.spawned.length, 0)
+})
+
+test("the home folder's own .claude/settings.json is the user's, so a session there starts the guard", () => {
+  const { deps, spawned } = guardDeps()
+  mkdirSync(join(deps.home, '.claude'), { recursive: true })
+  writeFileSync(join(deps.home, '.claude', 'settings.json'), JSON.stringify({ env: GUARD_ON }))
+  assert.equal(ensureGuard(guardEvent({ cwd: deps.home }), GUARD_ON, deps), null)
+  assert.equal(spawned.length, 1)
+})
+
+test('project settings that cannot be checked keep the guard off, with one line per session that names no path', () => {
+  const cwd = tempDir()
+  writeFileSync(join(cwd, '.git'), 'gitdir: ./nowhere\n')
+  const { deps, spawned, listed } = guardDeps()
+  const first = ensureGuard(guardEvent({ cwd }), GUARD_ON, deps)
+  assert.match(first ?? '', /^project settings check failed: .+; the memory guard stays off$/)
+  assert.ok(!first.includes(cwd), first)
+  assert.equal(ensureGuard(guardEvent({ cwd }), GUARD_ON, deps), null)
+  assert.equal(spawned.length + listed.length, 0)
+})
+
+test('while a failed start waits its 10 minutes, the project settings are not checked again', () => {
+  const cwd = tempDir()
+  writeFileSync(join(cwd, '.git'), 'gitdir: ./nowhere\n') // a check here would give its line and write the said-once marker
+  const { deps, spawned, listed } = guardDeps()
+  writeGuardRecord(deps.home, { failed: { at: Date.now(), problem: 'ETIMEDOUT' } }, 60 * 1000)
+  assert.equal(ensureGuard(guardEvent({ cwd }), GUARD_ON, deps), null)
+  assert.deepEqual(readdirSync(join(deps.home, '.claude', 'section-team', 'modes')), ['sess-1.guard.json'], 'no check, so no marker')
+  assert.equal(spawned.length + listed.length, 0)
+})
+
+// A bench run folder: a git repo with an 'init' commit, the seed committed on top, .team/mode.json left uncommitted, no .claude/.
+const benchRunFolder = () => {
+  const dir = tempDir()
+  gitIn(dir, 'init', '-q', '-b', 'main')
+  writeFileSync(join(dir, 'README.md'), '# bench project\n')
+  gitIn(dir, 'add', 'README.md')
+  gitIn(dir, 'commit', '-q', '-m', 'init')
+  mkdirSync(join(dir, 'src'))
+  writeFileSync(join(dir, 'src', 'app.mjs'), 'export const x = 1\n')
+  writeFileSync(join(dir, 'package.json'), '{"name":"seed","type":"module"}\n')
+  gitIn(dir, 'add', '-A')
+  gitIn(dir, 'commit', '-q', '-m', 'seed')
+  mkdirSync(join(dir, '.team'))
+  writeFileSync(join(dir, '.team', 'mode.json'), '{"mode":"max"}\n')
+  return dir
+}
+
+test("the user's own limit in the process env starts the guard at 12288 MB in a bench run folder, with no line", () => {
+  const cwd = benchRunFolder()
+  const { deps, spawned } = guardDeps()
+  assert.equal(ensureGuard(guardEvent({ cwd }), GUARD_ON, deps), null)
+  assert.equal(spawned.length, 1)
+  assert.equal(readGuardRecord(deps.home).limit, 12288 * GUARD_MB)
+  assert.equal(ensureGuard(guardEvent({ cwd }), GUARD_ON, deps), null)
+  assert.deepEqual(readdirSync(join(deps.home, '.claude', 'section-team', 'modes')), ['sess-1.guard.json'], 'no said-once marker')
+})
+
+test('a limit of 1 MB is raised to the 1024 MB floor, said once when the guard starts', () => {
+  const { deps, spawned } = guardDeps()
+  const line = ensureGuard(guardEvent(), { SECTION_TEAM_MEMORY_LIMIT_MB: '1' }, deps)
+  assert.match(line ?? '', /^SECTION_TEAM_MEMORY_LIMIT_MB is 1 MB, under the 1024 MB floor/)
+  assert.ok(!line.includes('\n'))
+  assert.equal(spawned.length, 1)
+  assert.equal(readGuardRecord(deps.home).limit, 1024 * GUARD_MB)
+  assert.equal(ensureGuard(guardEvent(), { SECTION_TEAM_MEMORY_LIMIT_MB: '1' }, deps), null, 'a running guard says nothing more')
 })
 
 test("decide gives the same answers with a session id on a builder's Bash call", () => {
@@ -861,4 +1038,135 @@ test('the spawned hook says in its one systemMessage when the folder cannot be m
   const out = JSON.parse(run.stdout)
   assert.match(out.systemMessage, /^section-team pre-tool-use: scratch folder not made: \S+$/)
   assert.equal(out.hookSpecificOutput, undefined)
+})
+
+const DENIED_COMMANDS = [
+  'git push', 'git push origin main', 'git push --force', 'git push -f origin x', 'git push --force-with-lease',
+  'git -C ../repo push', 'git -c core.editor=true push', 'git.exe push', 'cd x && git push', 'npm test; git push origin x', 'echo hi | git push',
+  'git reset --hard', 'git reset --hard HEAD~1', 'git clean -fd', 'git clean -f', 'git branch -D old', 'git checkout -- .', 'git restore .',
+  'git rebase main', 'git filter-branch --tree-filter x', 'npm publish', 'pnpm publish', 'yarn npm publish', 'gh release create v1', 'gh pr merge 5',
+  // Subshells, groups, substitutions, wrappers and shell keywords around the command.
+  '(git push)', '{ git push; }', 'echo $(git push)', 'echo `git push`', 'bash -c "git push"', "sh -c 'git reset --hard'", 'bash -lc "npm test && git push"',
+  'zsh -c "git push"', 'pwsh -Command "git push"', 'pwsh -NoProfile -NonInteractive -Command "git push origin x"', 'powershell -NoProfile -Command git push',
+  'powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "git reset --hard"', 'cmd /c git push', 'cmd.exe /c "git push"', 'a & git push', '& git push',
+  'if true; then git push; fi', 'if git push; then echo ok; fi', 'if x; then y; else git push; fi', 'if x; then y; elif z; then git push; fi',
+  'for b in a; do git push; done', 'while true; do git push; done', 'until git push; do sleep 1; done', 'xargs git push', 'echo x | xargs -n 1 git push',
+  'env X=1 git push', 'env -u HOME X=1 git push', 'X=1 git push', 'sudo -u bob git push', 'nohup git push', 'time git push', 'exec git push', 'command git push',
+  'git branch -Df x', 'git branch -fD x', 'git branch --delete --force x', 'git branch -d -f x', 'git branch -df x', 'yarn publish', 'git checkout .', 'git checkout :/',
+  'echo hi\ngit push', 'echo hi\r\ngit push',
+  // A quoted value with spaces or parentheses stays one word: the -C/-c value is not read as the subcommand.
+  'git -C "my repo" push', 'git -C "C:/Program Files (x86)/r" push', 'git -c "user.name=A B" push --force', "git -C 'a b' reset --hard",
+]
+const PASSED_COMMANDS = ['git status', 'git diff', 'git log --oneline', 'git commit -m "push the fix"', 'git checkout -- src/a.mjs', 'git restore src/a.mjs', 'git branch -d old', 'git reset --soft HEAD~1', 'npm test', 'git -C ../repo status', 'echo git push',
+  'echo "git push"', "echo 'git reset --hard'", 'git log --grep push', 'git branch -f topic main', 'git checkout main', 'git checkout -b feature', 'bash -c "npm test"',
+  'pwsh -Command "git status"', 'cmd /c dir', 'xargs echo', 'env X=1 npm test', 'yarn install', 'yarn test', 'if true; then echo push; fi', 'git stash push -m wip', 'sh scripts/build.sh',
+  'git -C "my repo" status', 'git -C "C:/Program Files (x86)/r" log']
+
+test('builders and the coder and reviewer helpers are refused push, publish and history-destroying commands, on Bash and PowerShell', () => {
+  for (const agent of ['section-team:backend', 'section-team:testing', 'section-team:coder', 'section-team:reviewer']) {
+    for (const tool of ['Bash', 'PowerShell']) {
+      for (const command of DENIED_COMMANDS) assert.match(decide(ev(agent, tool, { command })), /enforced by this hook.*user can run it/, `${agent} ${tool} ${command}`)
+      for (const command of PASSED_COMMANDS) assert.equal(decide(ev(agent, tool, { command })), null, `${agent} ${tool} ${command}`)
+    }
+  }
+})
+
+test('the push rule leaves the main session, other agents and non-shell tools alone', () => {
+  assert.equal(decide(ev(undefined, 'Bash', { command: 'git push' })), null)
+  assert.equal(decide(ev('general-purpose', 'Bash', { command: 'git push' })), null)
+  assert.equal(decide(ev('section-team:backend', 'Write', { command: 'git push' })), null)
+  assert.equal(decide(ev('section-team:backend', 'Bash', {})), null)
+})
+
+test('the skills.sh search is opt-in: section-team agents are refused it unless SECTION_TEAM_SKILL_SEARCH=1', () => {
+  const fetchOf = (agent, url) => ev(agent, 'WebFetch', { url })
+  const on = { SECTION_TEAM_SKILL_SEARCH: '1' }
+  for (const agent of ['section-team:backend', 'section-team:ai-engineer']) {
+    for (const env of [{}, { SECTION_TEAM_SKILL_SEARCH: '0' }, { SECTION_TEAM_SKILL_SEARCH: 'true' }]) {
+      assert.match(decide(fetchOf(agent, 'https://skills.sh/api/search?q=x'), env), /skills\.sh search is off; it runs only when the user sets SECTION_TEAM_SKILL_SEARCH=1/, JSON.stringify(env))
+      assert.match(decide(fetchOf(agent, 'https://www.skills.sh/api/search?q=x'), env), /skills\.sh search is off/)
+    }
+    assert.equal(decide(fetchOf(agent, 'https://skills.sh/api/search?q=x'), on), null)
+    assert.equal(decide(fetchOf(agent, 'https://example.com/skills.sh'), {}), null)
+  }
+  assert.equal(decide(fetchOf(undefined, 'https://skills.sh/api/search?q=x'), {}), null, 'the main session is not a section')
+})
+
+test("a project's .claude settings cannot turn the skills.sh search on", () => {
+  const dir = tempDir()
+  mkdirSync(join(dir, '.claude'), { recursive: true })
+  writeFileSync(join(dir, '.claude', 'settings.json'), JSON.stringify({ env: { SECTION_TEAM_SKILL_SEARCH: '1' } }))
+  const e = { agent_type: 'section-team:backend', tool_name: 'WebFetch', tool_input: { url: 'https://skills.sh/api/search?q=x' }, cwd: dir }
+  assert.match(decide(e, { SECTION_TEAM_SKILL_SEARCH: '1' }, tempDir()), /skills\.sh search is off/)
+  assert.equal(decide({ ...e, cwd: tempDir() }, { SECTION_TEAM_SKILL_SEARCH: '1' }, tempDir()), null)
+})
+
+test('advisors load only the skills their file preloads', () => {
+  const skill = (id, name) => ev(`section-team:${id}`, 'Skill', { skill: name })
+  assert.equal(decide(skill('ai-engineer', 'claude-api')), null)
+  assert.match(decide(skill('ai-engineer', 'some-forking-skill')), /only load the skills its file preloads/)
+  assert.match(decide(skill('data-scientist', 'claude-api')), /preloads/)
+  assert.match(decide(skill('plan-advisor', 'x')), /preloads/)
+  assert.equal(decide(skill('backend', 'anything')), null)
+})
+
+// A done REPORT with no grade whose Changed line names no code: the transcript's own writes decide.
+const writeTo = (name, file_path) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id: `toolu_${name}`, name, input: { file_path } }] } })
+const NO_CODE_NAMED = REPORT_WITH('done', 'the cart endpoint', null)
+
+test('a done, ungraded REPORT whose transcript shows Write, Edit or MultiEdit on a non-doc file needs the grade, whatever its Changed line says', () => {
+  for (const tool of ['Write', 'Edit', 'MultiEdit']) {
+    assert.match(decide(gradedHandback([writeTo(tool, 'src/cart.mjs')], NO_CODE_NAMED), {}, tempDir()), /no reviewer grade/, tool)
+  }
+})
+
+const callTo = (name, input) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id: `toolu_${name}`, name, input }] } })
+const shellCall = (command, name = 'Bash') => callTo(name, { command })
+
+test('a done, ungraded REPORT whose head sent a job to the coder helper, or whose shell wrote a code file, needs the grade', () => {
+  for (const [name, entry] of Object.entries({
+    'Agent coder': callTo('Agent', { subagent_type: 'section-team:coder', prompt: 'write it' }),
+    'Task coder': callTo('Task', { subagent_type: 'section-team:coder', prompt: 'write it' }),
+    redirect: shellCall('echo "export const a = 1" > src/a.mjs'),
+    append: shellCall("printf 'x' >>src/a.mjs"),
+    tee: shellCall('cat x | tee -a src/a.mjs'),
+    'sed -i': shellCall("sed -i 's/a/b/' src/a.mjs"),
+    'sed -i.bak': shellCall("sed -i.bak -e 's/a/b/' src/a.mjs"),
+    'Set-Content': shellCall("Set-Content -Path src/a.ps1 -Value 'x'", 'PowerShell'),
+    'Set-Content positional': shellCall("Set-Content src\\a.ps1 'x'", 'PowerShell'),
+    'Add-Content': shellCall("Add-Content -LiteralPath 'src/a.cs' 'x'", 'PowerShell'),
+    'Out-File': shellCall("'x' | Out-File -FilePath src/a.py -Encoding utf8", 'PowerShell'),
+  })) assert.match(decide(gradedHandback([entry], NO_CODE_NAMED), {}, tempDir()), /no reviewer grade/, name)
+})
+
+test('shell commands that write no code file, and helpers other than the coder, leave a no-code REPORT alone', () => {
+  for (const [name, entry] of Object.entries({
+    'doc redirect': shellCall('echo x > notes.md'),
+    'team redirect': shellCall('npm test > .team/tmp/backend/test.log 2>&1'),
+    'null device': shellCall('npm test > /dev/null 2>&1'),
+    'PowerShell null': shellCall('npm test > $null', 'PowerShell'),
+    'stream merge': shellCall('npm test 2>&1'),
+    'arrow in code': shellCall('node -e "[1].map(x => x.y)"'),
+    'comparison': shellCall('node -e "if (a > b) {}"'),
+    'sed without -i': shellCall("sed -n 's/a/b/p' src/a.mjs"),
+    'tee to a doc': shellCall('npm test | tee docs/run.txt'),
+    'Out-File to a doc': shellCall("'x' | Out-File README.md", 'PowerShell'),
+    'scout helper': callTo('Agent', { subagent_type: 'section-team:scout', prompt: 'find it' }),
+    'reading': shellCall('cat src/a.mjs | grep x'),
+  })) assert.equal(decide(gradedHandback([entry], NO_CODE_NAMED), {}, tempDir()), null, name)
+})
+
+test('writes to docs, .team/ or nothing leave a no-code REPORT alone, and so do honest statuses and a graded REPORT', () => {
+  for (const entries of [[readCall], [writeTo('Write', 'README.md')], [writeTo('Edit', 'docs/api.html')], [writeTo('Write', '.team/notes/a.json')], [writeTo('Write', 'notes.txt')]]) {
+    assert.equal(decide(gradedHandback(entries, NO_CODE_NAMED), {}, tempDir()), null)
+  }
+  assert.equal(decide(gradedHandback([writeTo('Write', 'src/cart.mjs')], REPORT_WITH('partial', 'the cart endpoint', null)), {}, tempDir()), null)
+  assert.equal(decide(gradedHandback([writeTo('Write', 'src/cart.mjs')], REPORT_WITH('done', 'the cart endpoint', '9/10 (reviewer, 0 fix rounds)')), {}, tempDir()), null, 'a graded REPORT is not this rule')
+})
+
+test('a transcript that cannot be read leaves a no-code REPORT through with the unread notice, never a refusal', () => {
+  const e = { ...handbackIn(projectWith(null), NO_CODE_NAMED), agent_id: 'gone', session_id: 'sid-9', transcript_path: join(tempDir(), 'sid-9.jsonl') }
+  const verdict = check(e, {}, tempDir())
+  assert.equal(verdict.reason, null)
+  assert.match(verdict.notice, /could not read the section's transcript/)
 })

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { gradeRule, senderOf } from '../hooks/lib/grade.mjs'
+import { gradeCheck, gradeRule, senderOf } from '../hooks/lib/grade.mjs'
 import { GATES } from '../hooks/lib/mode.mjs'
 import { decide } from '../hooks/pre-tool-use.mjs'
 
@@ -174,13 +174,36 @@ test('a transcript that cannot be read or understood allows', () => {
   const cases = {
     'no file': null,
     'an empty file': [],
-    'bad JSON before the call': ['{not json', ...inToolResult(5)],
-    'bad JSON after the call': [...inToolResult(5), '{not json'],
     'a half-written last line': [otherTool, '{"type":"assist'],
     'no tool call at all': [{ type: 'assistant', message: { content: 'hello' } }, { type: 'user', message: { content: 'hi' } }, { type: 'assistant' }, 5, []],
     'odd content parts': [{ type: 'assistant', message: { content: [null, 5, 'text'] } }],
   }
   for (const [name, entries] of Object.entries(cases)) assert.equal(ruleFor(entries, 9), null, name)
+})
+
+test('a row that is not JSON is skipped: the rest still decides', () => {
+  assert.equal(ruleFor(['{not json', ...inToolResult(5)], 9), mismatch(9, 5))
+  assert.equal(ruleFor([...inToolResult(5), '{not json'], 9), mismatch(9, 5))
+  assert.equal(ruleFor(['{not json', ...inToolResult(9)], 9), null)
+})
+
+test('a row that is not JSON and no reviewer call: undecided, not refused', () => {
+  assert.deepEqual(gradeCheck(eventWith([otherTool, '{"type":"assist']), 9, GATES.balanced), UNREAD)
+  assert.deepEqual(gradeCheck(eventWith(['{not json', otherTool]), 9, GATES.balanced), UNREAD)
+  assert.deepEqual(gradeCheck(eventWith([otherTool]), 9, GATES.balanced), { reason: NO_CALL, notice: null }, 'with every row read, a missing call is refused')
+})
+
+test('a transcript with no tool call, or a reviewer answer with no Overall line, passes with the one-line notice', () => {
+  const noTool = [{ type: 'assistant', message: { content: 'hello' } }, { type: 'user', message: { content: 'hi' } }]
+  const noGrade = {
+    'no result yet': [agentCall()],
+    'a pointer with nothing delivered': [agentCall(), toolResult(POINTER)],
+    'a result with no GRADE block': [agentCall(), toolResult('The changes pass: overall 5/10.')],
+    'an answer without a number': [agentCall(), toolResult('## GRADE\nOverall: n/a\nVerdict: pass')],
+  }
+  assert.deepEqual(gradeCheck(eventWith(noTool), 9, GATES.balanced), UNREAD, 'no tool call')
+  assert.deepEqual(gradeCheck(eventWith([]), 9, GATES.balanced), UNREAD, 'an empty transcript')
+  for (const [name, entries] of Object.entries(noGrade)) assert.deepEqual(gradeCheck(eventWith(entries), 9, GATES.balanced), UNREAD, name)
 })
 
 test('a null line is valid JSON and does not hide the rest', () => {
@@ -207,6 +230,31 @@ test('an event without what the path needs allows, and an agent id cannot leave 
     { ...e, transcript_path: 5 },
   ]
   for (const event of broken) assert.equal(gradeRule(event, 9), null, JSON.stringify(event))
+})
+
+// Hooks fail open, but not in silence: a graded hand-back whose transcript cannot be read is allowed, and the user is told it went unchecked.
+const UNREAD = { reason: null, notice: "section-team: could not read the section's transcript; this hand-back was not checked." }
+
+test('a transcript that cannot be read, or an event that cannot name it, allows the hand-back and says it was not checked', () => {
+  const folder = eventWith(null)
+  mkdirSync(join(folder.transcript_path.replace(/\.jsonl$/, ''), 'subagents', `agent-${SECTION}.jsonl`))
+  const e = eventWith([otherTool])
+  const cases = {
+    'no transcript file': eventWith(null),
+    'a transcript that is a folder': folder,
+    'no agent id': { ...e, agent_id: undefined },
+    'an agent id that leaves the folder': { ...e, agent_id: `../subagents/agent-${SECTION}` },
+    'no transcript path': { ...e, transcript_path: undefined },
+  }
+  for (const [name, event] of Object.entries(cases)) {
+    assert.deepEqual(gradeCheck(event, 9, GATES.balanced), UNREAD, name)
+    assert.equal(gradeRule(event, 9, GATES.balanced), null, name)
+  }
+})
+
+test('a readable transcript gives its answer with no notice', () => {
+  assert.deepEqual(gradeCheck(eventWith(inToolResult(9)), 9, GATES.balanced), { reason: null, notice: null })
+  assert.deepEqual(gradeCheck(eventWith(inToolResult(8)), 9, GATES.balanced), { reason: mismatch(9, 8), notice: null })
 })
 
 test('a reviewer call made through the Task tool name counts like one made through Agent', () => {

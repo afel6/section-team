@@ -10,7 +10,7 @@
 // A Codex that cannot start, or that exits non-zero without a usable verdict (a usage limit, a sign-in or network
 // failure), stops the run without using an attempt. Resumable: a case with a verdict.json is skipped, and a case's
 // attempt count comes from its .unusable.txt files, so no case is ever asked a fourth time.
-// Usage: node bench/codex-judge.mjs --set=C:/Users/Asus/codex-judge-mo
+// Usage: node bench/codex-judge.mjs --set=C:/Users/dev/codex-judge-mo
 import { spawnSync } from 'node:child_process'
 import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'

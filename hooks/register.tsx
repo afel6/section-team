@@ -3,7 +3,7 @@ import type { EngineInterface, Register, Timer } from 'claude-code'
 import type { BoardCard, BoardData, ChatCard, ChatsData, Mode, SessionState, SessionStatus } from '../types'
 import { boardModel, emptyBoard, formatTokens, latestReportFiles, sectionUsage, stripLine } from './board-model.mjs'
 import { isHarnessFrame } from './lib/frames.mjs'
-import { DEFAULT_MODE, MODE_FILE, modeName, OFF_MODE, parseModeFile, serializeMode } from './lib/mode.mjs'
+import { CHOICE_FILE, DEFAULT_MODE, MODE_FILE, modeName, OFF_MODE, parseModeFile, serializeMode } from './lib/mode.mjs'
 import { applyName, DEFAULT_NAMES, listNames, namesFile, NO_HOME_LINE, NOT_READ_LINE, parseNames, serializeNames, UNREADABLE_LINE, unread } from './lib/names.mjs'
 import { applyLook, DEFAULT_LOOK, describeLook, lookFile, NO_HOME_LOOK, NOT_VALID_LOOK, parseLook, serializeLook } from './lib/look.mjs'
 import { parseReport, PREFIX } from './lib/report.mjs'
@@ -21,6 +21,8 @@ const TITLE = 'Team Board'
 const CHATS_PANE = 'team-chats'
 const CHATS_TITLE = 'Chats'
 const POLL_MS = 1000
+// How often a project set to off is polled while neither pane is open.
+const OFF_POLL_MS = 10 * 1000
 const GIT_TIMEOUT_MS = 5000
 const HEARTBEAT_MS = 60 * 1000
 const MINUTE_MS = 60 * 1000
@@ -33,11 +35,17 @@ const cardWidth = (columns: number) => Math.max(18, Math.floor(columns / (column
 const pad = (n: number) => String(n).padStart(2, '0')
 const today = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 
-// The git main root, as the command hooks find it; outside git, the session's project root, never the folder the session moved to.
+// The root by the command hooks' rule (paths.mjs projectRoot): the folder above the git common dir when that is a .git folder; in any
+// other git layout (a git dir kept elsewhere, a submodule) the checkout's top folder; outside git, the session's project root, never
+// the folder the session moved to.
 async function findRoot($: EngineInterface, cwd: string, sessionRoot: string): Promise<string> {
-  const result = await $.process.run(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd, timeoutMs: GIT_TIMEOUT_MS }).catch(() => undefined)
-  const common = result?.exitCode === 0 ? result.stdout.trim() : ''
-  return /[\\/]\.git$/.test(common) ? common.replace(/[\\/]\.git$/, '') : sessionRoot
+  const git = async (...args: string[]) => {
+    const result = await $.process.run(['git', 'rev-parse', ...args], { cwd, timeoutMs: GIT_TIMEOUT_MS }).catch(() => undefined)
+    return result?.exitCode === 0 ? result.stdout.trim() : ''
+  }
+  const common = await git('--path-format=absolute', '--git-common-dir')
+  if (/[\\/]\.git$/.test(common)) return common.replace(/[\\/]\.git$/, '')
+  return (common === '' ? '' : await git('--show-toplevel')) || sessionRoot
 }
 
 // The one root the board's reports, the strip and /team mode use. A /cd or a host's directory change raises no event, so each use
@@ -77,9 +85,13 @@ async function setMode($: EngineInterface, ctx: Ctx, mode: string): Promise<stri
     fromOff = parseModeFile(previous).off === true
     // $.fs has no rename, so this save is not atomic: a write cut off midway reads as Balanced with a problem line, as bad JSON does.
     await $.fs.write(`${root}/${MODE_FILE}`, serializeMode(previous, mode))
+    // The user's own pick, which a committed Max needs before the hooks run it (readMode in lib/mode.mjs).
+    await $.fs.write(`${root}/${CHOICE_FILE}`, JSON.stringify({ mode }))
   } catch (error) {
     return saveFailedLine(error)
   }
+  // The poll follows at once: leaving off brings the 1 s poll back on the next tick.
+  ctx.off = mode === OFF_MODE
   // The file is saved; if the picker cannot be set now, the next poll tick sets it from the file.
   await update($, modeState, () => mode as Mode).catch(() => undefined)
   return savedLine(mode, fromOff)
@@ -93,7 +105,7 @@ type Track = ReturnType<typeof trackOffice>['track']
 type Ctx = {
   root: string; rootFrom: string; request: string; lastJson: string; lastError: string; lastNamesLog: string; lastLookLog: string; stop?: Timer
   board: BoardData; turnActive: boolean; mainTurnId: string; startedAt?: number; endedId?: string; lastStatus: string; lastWrite: number
-  chatsOpen: boolean; lastChats: string
+  chatsOpen: boolean; lastChats: string; polling: boolean; off: boolean; boardOpen: boolean; lastPoll?: number
   cache: Map<string, { mtimeMs: number; report: Report }>; spawns: Map<string, Spawn>; usage: Map<string, Used>
   office: { track?: Track; office?: BoardData['office'] }
 }
@@ -189,8 +201,12 @@ async function refresh($: EngineInterface, ctx: Ctx) {
   await writeStatus($, ctx)
 }
 
-// The person's home folder, where the status files live. An empty USERPROFILE is not a home.
-const homeDir = async ($: EngineInterface) => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME'))
+// The person's home folder, where the status files live: the one os.homedir() gives the command hooks, so USERPROFILE on Windows (where
+// the OS variable says Windows_NT) and HOME elsewhere. An empty variable is not a home.
+const homeDir = async ($: EngineInterface) => {
+  const windows = (await $.env.get('OS')) === 'Windows_NT'
+  return (windows ? await $.env.get('USERPROFILE') : undefined) || (await $.env.get('HOME'))
+}
 
 // The status file the /chats dashboard reads, one per session id under the home folder. It is written when anything but updatedAt changes,
 // and every HEARTBEAT_MS while working, so a session that died goes stale. A session waiting for you is not rewritten: its updatedAt freezes
@@ -276,8 +292,19 @@ async function nameCommand($: EngineInterface, ctx: Ctx, section: string | undef
   if (!next) return line
   const home = await homeDir($)
   if (!home) return NO_HOME_LINE
+  return saveName($, ctx, home, section, raw)
+}
+
+// Another chat may have saved names.json since the read above, so the file is read again and this one rename applied to it as it is
+// now: that chat's names are kept, a name it just took is refused, and a file it left unreadable is not overwritten.
+// ponytail: $.fs has no rename or lock, so a save landing between this read and the write is still lost; a lock file if that ever bites.
+async function saveName($: EngineInterface, ctx: Ctx, home: string, section: string, raw: string | undefined): Promise<string> {
+  const fresh = await readNames($, ctx)
+  if (unread(fresh.problem)) return NOT_READ_LINE
+  const { line, next } = applyName(fresh.names, section, raw)
+  if (!next) return line
   try {
-    // $.fs has no rename, so this save is not atomic, as the mode file's is not; the poll shows the new name on its next tick.
+    // Not atomic, as the mode file's save is not; the poll shows the new name on its next tick.
     await $.fs.write(namesFile(home), serializeNames(next))
   } catch (error) {
     // The code alone, as the mode line gives it: the engine's message carries an absolute path.
@@ -338,6 +365,7 @@ async function pollChats($: EngineInterface, ctx: Ctx) {
 async function refreshMode($: EngineInterface, ctx: Ctx) {
   const before = await read($, modeState)
   const shown = await shownModeFile($, await projectRoot($, ctx))
+  ctx.off = shown.off === true
   const mode = (shown.off ? OFF_MODE : shown.mode) as Mode
   if (mode !== before) await update($, modeState, current => (current === before ? mode : current))
 }
@@ -353,26 +381,60 @@ async function poll($: EngineInterface, ctx: Ctx) {
   await pollChats($, ctx)
 }
 
+// A project set to off, with neither pane open, is polled every OFF_POLL_MS: its strip and status file lag that much. A session's
+// first tick always polls. ponytail: the 1 s timer keeps firing and a skipped tick costs one clock read; restart it at OFF_POLL_MS if that ever shows.
+const slowed = (ctx: Ctx, now: number) =>
+  ctx.off && !ctx.boardOpen && !ctx.chatsOpen && ctx.lastPoll !== undefined && now - ctx.lastPoll < OFF_POLL_MS
+
+// One tick of the timer. clock.every fires every period whatever the last call is doing, so a tick still running (a cold git, a slow
+// disk) makes the next ones skip: ticks never overlap. The flag is set before the first await, so a tick due meanwhile sees it.
+async function tick($: EngineInterface, ctx: Ctx) {
+  if (ctx.polling) return
+  ctx.polling = true
+  try {
+    const now = await $.clock.now()
+    if (slowed(ctx, now)) return
+    ctx.lastPoll = now
+    await poll($, ctx)
+  } finally {
+    ctx.polling = false
+  }
+}
+
+// The Team Board pane is open from here until its ui.close: an off project is polled every second meanwhile.
+async function openBoard($: EngineInterface, ctx: Ctx) {
+  ctx.boardOpen = true
+  await $.ui.open({ id: PANE, title: TITLE })
+}
+
 // The poll starts with the session (/team and section spawns call this too), once. The session.end hook below only
 // resets the counts on /clear; it never stops the poll (/clear starts no new session.start), and the timer ends with the process.
 function startPoll($: EngineInterface, ctx: Ctx) {
   if (ctx.stop) return
   ctx.stop = $.clock.every(POLL_MS, () => {
-    void poll($, ctx)
+    void tick($, ctx).catch(error => logFailure($, ctx, 'poll', error))
   })
 }
 
+// The four hooks below that end in .catch only watch: they refuse nothing (the guards that do live in the command hooks). If one throws, the event goes on
+// as it would without the hook, and a result next already returned stands; the catch handler says that outright.
 export const register: Register = on => {
-  const ctx: Ctx = { root: '', rootFrom: '', request: '', lastJson: '', lastError: '', lastNamesLog: '', lastLookLog: '', board: emptyBoard() as BoardData, turnActive: false, mainTurnId: '', lastStatus: '', lastWrite: 0, chatsOpen: false, lastChats: '', cache: new Map(), spawns: new Map(), usage: new Map(), office: {} }
+  const ctx: Ctx = { root: '', rootFrom: '', request: '', lastJson: '', lastError: '', lastNamesLog: '', lastLookLog: '', board: emptyBoard() as BoardData, turnActive: false, mainTurnId: '', lastStatus: '', lastWrite: 0, chatsOpen: false, lastChats: '', polling: false, off: false, boardOpen: false, cache: new Map(), spawns: new Map(), usage: new Map(), office: {} }
 
   on('session.start', async ($, e, next) => {
-    await $.command.register({ name: 'team', description: "Show the Team Board, set this project's mode (/team mode balanced|max|off), name a builder (/team name <section> <name>), or paint the office (/team office yellow|night)" })
-    await $.command.register({ name: 'chats', description: 'Show every open chat as a card' })
-    ctx.root = ''
-    resetCounts(ctx)
-    // A new session's first poll records no moves: nobody walks from where the last session left them. A /clear keeps the track.
-    ctx.office = {}
-    startPoll($, ctx)
+    // next(e) always runs: a command that fails to register must not stop the session from starting.
+    try {
+      await $.command.register({ name: 'team', description: "Show the Team Board, set this project's mode (/team mode balanced|max|off), name a builder (/team name <section> <name>), or paint the office (/team office yellow|night)" })
+      await $.command.register({ name: 'chats', description: 'Show every open chat as a card' })
+      ctx.root = ''
+      ctx.lastPoll = undefined
+      resetCounts(ctx)
+      // A new session's first poll records no moves: nobody walks from where the last session left them. A /clear keeps the track.
+      ctx.office = {}
+      startPoll($, ctx)
+    } catch (error) {
+      logFailure($, ctx, 'session start', error)
+    }
     return next(e)
   })
 
@@ -415,9 +477,15 @@ export const register: Register = on => {
     const officeArgs = /^office(?:\s+(\S+))?$/.exec(args)
     if (officeArgs) return { text: await lookCommand($, ctx, officeArgs[1]) }
     startPoll($, ctx)
-    await $.ui.open({ id: PANE, title: TITLE })
+    await openBoard($, ctx)
     return { text: 'Team Board opened.' }
   })
+
+  // The board is gone, however it closed: an off project's poll slows down again.
+  on('ui.close', { id: PANE }, async ($, e, next) => {
+    ctx.boardOpen = false
+    return next(e)
+  }).catch(async ($, e, next) => next(e))
 
   // From here on the poll reads the status folder; the first read is done now so the pane opens with the chats in it.
   on('command.run', { command: 'chats' }, async $ => {
@@ -432,7 +500,7 @@ export const register: Register = on => {
   on('ui.close', { id: CHATS_PANE }, async ($, e, next) => {
     ctx.chatsOpen = false
     return next(e)
-  })
+  }).catch(async ($, e, next) => next(e))
 
   on('agent.spawn', async ($, e, next) => {
     const result = await next(e)
@@ -440,7 +508,7 @@ export const register: Register = on => {
     if (typeof e.subagentType !== 'string' || !e.subagentType.startsWith(PREFIX) || result.deny) return result
     startPoll($, ctx)
     return result
-  })
+  }).catch(async ($, e, next) => next(e))
 
   // Watches only: the stream and its result pass through as they are; the counts are added after the last chunk, and the 1 s poll shows them.
   on('turn.step', async function* ($, e, next) {
@@ -455,7 +523,7 @@ export const register: Register = on => {
     const first = e.text.split(/\r?\n/).find(line => line.trim() !== '' && !line.startsWith('/'))
     if (first) ctx.request = first.trim().slice(0, 120)
     return next(e)
-  })
+  }).catch(async ($, e, next) => next(e))
 
   // The strip: one line above the prompt, drawn from the same stored board as the pane. A survey holds the band, so the strip yields to it.
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
@@ -474,16 +542,19 @@ export const register: Register = on => {
       <Box key="strip" gap={1}>
         <Text wrap="truncate-end">{stripLine(data)}</Text>
         {picker}
-        <Button key="open-board" label="Board" onPress={() => $.ui.open({ id: PANE, title: TITLE })} />
+        <Button key="open-board" label="Board" onPress={() => openBoard($, ctx)} />
       </Box>
     )
-  })
+  }).catch(async ($, e, next) => next(e))
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Svg, Text } = $.ui.resolve(e)
+    const table = $.ui.resolve(e)
+    const { Box, Text } = table
+    const Svg = 'Svg' in table ? table.Svg : undefined
     const data = await read($, board)
     // The terminal draws no Svg. Elsewhere the office, which shows the sleeping builders too, takes the asleep line's place.
-    const office = e.surface === 'terminal' ? undefined : data.office
+    const office = Svg === undefined || e.surface === 'terminal' ? undefined : data.office
+    const picture = Svg !== undefined && office ? <Svg key="office" source={office.source} alt={office.alt} isInteractive /> : null
     const width = cardWidth(e.props.bodyColumns ?? 80)
     const card = (c: BoardCard) => (
       <Box key={`card-${c.id}`} width={width} flexDirection="column" paddingX={1} borderStyle={c.kind === 'advisor' ? 'dashed' : 'round'} borderColor={COLOR[c.state]}>
@@ -515,7 +586,7 @@ export const register: Register = on => {
           <Text dimColor>{data.lastSummary === '' ? counts : `${counts} · last summary ${data.lastSummary}`}</Text>
           {data.teamLine ? <Text dimColor>{data.teamLine}</Text> : null}
         </Box>
-        {office ? <Svg key="office" source={office.source} alt={office.alt} isInteractive /> : null}
+        {picture}
         {group('Sections', 'builder')}
         {group('Advisors', 'advisor')}
         {office ? null : <Box key="asleep"><Text dimColor>{asleep} asleep</Text></Box>}
@@ -528,7 +599,7 @@ export const register: Register = on => {
         </Box>
       </Box>
     )
-  })
+  }).catch(async ($, e, next) => next(e))
 
   // The dashboard: one card per open chat, the ones waiting for you first (dashboardCards sorts), drawn from the chats the poll stored.
   on('ui.render', { component: 'Pane', requestId: CHATS_PANE }, async ($, e) => {
@@ -553,5 +624,5 @@ export const register: Register = on => {
       )
     }
     return <Box key="chats" flexDirection="row" flexWrap="wrap" gap={1}>{data.cards.map(card)}</Box>
-  })
+  }).catch(async ($, e, next) => next(e))
 }

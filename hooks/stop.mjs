@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
-import { finalAgentText } from './subagent-stop.mjs'
+import { OFF_UNIGNORED, finalAgentText, keepsOut } from './subagent-stop.mjs'
+import { regradeLine } from './lib/regrade.mjs'
 import { isMainModule, latestSummary, lineOf, projectDirOf, projectRoot, readStdinJson, writeReport } from './lib/paths.mjs'
 
 const MESSAGE_PREFIX = 'section-team stop'
@@ -14,18 +15,30 @@ const holds = (file, text) => {
 }
 
 // Saves the main session's last message as the supervisor summary when it has the heading, unless the newest summary already holds it.
-// Checked in this order so an ordinary stop starts no git process. Returns the file, or null when nothing was saved.
+// Checked in this order so an ordinary stop starts no git process. Returns the file, or null when nothing was saved; say gets the one
+// line for the user when a summary is held back (keepsOut). write saves the file (writeReport; tests pass one that fails).
 // ponytail: reads the whole transcript when the event carries no text; read only its tail if a stop ever gets slow.
-export function saveSummary(e, now = new Date(), env = process.env) {
+export function saveSummary(e, now = new Date(), env = process.env, say = () => {}, write = writeReport) {
   if (isSection(e)) return null
   const text = messageOf(e)
   if (!SUMMARY_HEADING.test(text)) return null
   const dir = projectDirOf(e, env)
   if (dir === null) return null
   const root = projectRoot(dir)
+  if (keepsOut(root)) {
+    say(OFF_UNIGNORED)
+    return null
+  }
   const last = latestSummary(root, now)
   if (last !== null && holds(last, text)) return null
-  return writeReport(root, 'supervisor-summary', text, now)
+  // A notice, never a refusal: the supervisor passed fixes on without a testing re-grade (the 0.6.0 known gate hole). Fails open.
+  try {
+    const line = regradeLine(root, last)
+    if (line !== null) say(line)
+  } catch {
+    // the notice is optional: an unreadable report folder must not cost the summary
+  }
+  return write(root, 'supervisor-summary', text, now)
 }
 
 // The line the hook shows when it cannot do its job, or null: input that is not JSON, or a summary with no usable project folder.
@@ -36,14 +49,27 @@ function skipNotice(e, env = process.env) {
   return SUMMARY_HEADING.test(messageOf(e)) ? 'skipped: the hook input has no absolute cwd, so the summary was not saved' : null
 }
 
-const notice = text => process.stdout.write(JSON.stringify({ systemMessage: `${MESSAGE_PREFIX}: ${text}` }))
+// Everything the hook has to tell the user, joined into one line, or null: Claude Code reads one JSON object from a hook's output,
+// so a notice and a failed save must not print two.
+export function stopMessage(e, now = new Date(), env = process.env, write = writeReport) {
+  const lines = []
+  try {
+    const skipped = skipNotice(e, env)
+    if (skipped === null) saveSummary(e, now, env, line => lines.push(line), write)
+    else lines.push(`${MESSAGE_PREFIX}: ${skipped}`)
+  } catch (err) {
+    lines.push(`${MESSAGE_PREFIX}: the summary was not saved: ${lineOf(err)}`)
+  }
+  return lines.length === 0 ? null : lines.join(' ')
+}
+
+const print = message => process.stdout.write(JSON.stringify({ systemMessage: message }))
 
 if (isMainModule(import.meta.url)) {
   readStdinJson()
     .then(e => {
-      const skipped = skipNotice(e)
-      if (skipped === null) saveSummary(e)
-      else notice(skipped)
+      const message = stopMessage(e)
+      if (message !== null) print(message)
     })
-    .catch(err => notice(`the summary was not saved: ${lineOf(err)}`))
+    .catch(err => print(`${MESSAGE_PREFIX}: the summary was not saved: ${lineOf(err)}`))
 }

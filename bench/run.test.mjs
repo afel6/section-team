@@ -52,15 +52,15 @@ test('plan runs the solo, team and max setups in the order --conds gives them, t
   assert.deepEqual(runs.map(r => r.base), ['team', 'max', 'max', 'team'])
   const repeated = plan({ conds: ['team', 'team'], tasks: ['h1'], reps: 1 }).map(r => r.id)
   assert.deepEqual(repeated, ['h1-team-r1'], 'a repeated setup adds no run')
-  assert.throws(() => plan({ conds: ['lean', 'mxa'], tasks: ['h1'] }), /^RangeError: --conds takes team, solo, forced, lean, max, got "mxa"$/, 'a typo is refused, not silently skipped')
+  assert.throws(() => plan({ conds: ['lean', 'mxa'], tasks: ['h1'] }), /^RangeError: --conds takes team, solo, forced, lean, max, base, got "mxa"$/, 'a typo is refused, not silently skipped')
 })
 
 test('the setups still name lean so old results read; a round without --conds still plans team, solo and forced', () => {
-  assert.deepEqual(CONDITIONS, ['team', 'solo', 'forced', 'lean', 'max'])
+  assert.deepEqual(CONDITIONS, ['team', 'solo', 'forced', 'lean', 'max', 'base'])
   assert.deepEqual(DEFAULT_CONDS, ['team', 'solo', 'forced'])
   assert.deepEqual(parseArgs([]).conds, ['team', 'solo', 'forced'])
   assert.deepEqual(parseArgs(['--conds=solo,team,max']).conds, ['solo', 'team', 'max'])
-  assert.deepEqual(ROUND_CONDS, ['solo', 'team', 'max'])
+  assert.deepEqual(ROUND_CONDS, ['solo', 'team', 'max', 'base'])
 })
 
 test('modeFileFor gives max its mode file, team, solo and forced none, and refuses lean', () => {
@@ -70,7 +70,7 @@ test('modeFileFor gives max its mode file, team, solo and forced none, and refus
 })
 
 // A run's options: its session id, the installed plugin keys read when the batch starts, and the v0.2.1 worktree.
-const OPTIONS = { sessionId: '0b7c-sid', installedKeys: ['a@market', 'b@market'], pluginDir: 'C:/Users/Asus/section-team-v0.2.1' }
+const OPTIONS = { sessionId: '0b7c-sid', installedKeys: ['a@market', 'b@market'], pluginDir: 'C:/Users/dev/section-team-v0.2.1' }
 
 test('max and forced builder runs get exactly the team run\'s arguments', () => {
   for (const base of ['max', 'forced']) assert.deepEqual(builderArgs(base, 'the prompt', OPTIONS), builderArgs('team', 'the prompt', OPTIONS), base)
@@ -142,8 +142,8 @@ test('checkRoundTag refuses --round=mo with --tag=ho and accepts either alone', 
 })
 
 test('parseArgs reads --plugin, --rerun and --reason', () => {
-  const args = parseArgs(['--plugin=C:/Users/Asus/section-team-v0.2.1', '--rerun=h4-lean-mo-r1,h5-max-mo-r2', '--reason=fix a1b2c3d: wrong timeout'])
-  assert.deepEqual([args.plugin, args.rerun, args.reason], ['C:/Users/Asus/section-team-v0.2.1', ['h4-lean-mo-r1', 'h5-max-mo-r2'], 'fix a1b2c3d: wrong timeout'])
+  const args = parseArgs(['--plugin=C:/Users/dev/section-team-v0.2.1', '--rerun=h4-lean-mo-r1,h5-max-mo-r2', '--reason=fix a1b2c3d: wrong timeout'])
+  assert.deepEqual([args.plugin, args.rerun, args.reason], ['C:/Users/dev/section-team-v0.2.1', ['h4-lean-mo-r1', 'h5-max-mo-r2'], 'fix a1b2c3d: wrong timeout'])
   const none = parseArgs([])
   assert.deepEqual([none.plugin, none.rerun, none.reason], ['', [], ''])
   // Rerun ids name results folders that get moved: run-id characters only, and no empty id from a stray comma.
@@ -213,6 +213,10 @@ test('taskProblems finds nothing wrong with the mode-round tasks', () => {
   assert.deepEqual(taskProblems(['h4', 'h5', 'h6']), [])
 })
 
+test('taskProblems finds nothing wrong with the pilot probe h5p', () => {
+  assert.deepEqual(taskProblems(['h5p']), [])
+})
+
 test('parseArgs rejects a round, tag or task name that is not only letters and digits', () => {
   for (const bad of ['--round=x/..', '--round=..', '--round=a b', '--tag=x\\..', '--tag=a-b', '--tasks=h1,../x', '--tasks=h1,']) {
     assert.throws(() => parseArgs([bad]), RangeError, bad)
@@ -236,7 +240,7 @@ test('builderArgs uses stream-json, model, effort medium, verbose, strict MCP, t
     syncClaudeAiSkills: false,
     enabledPlugins: { 'a@market': false, 'b@market': false, 'cc-plugin-plugin-authoring@builtin': false, 'section-team@inline': sectionTeam },
     env: {
-      SECTION_TEAM_AUTO_INSTALL_SKILLS: '0', DISABLE_AUTOUPDATER: '1', ENABLE_CLAUDEAI_MCP_SERVERS: 'false', CLAUDE_CODE_PLUGIN_DIRS: 'C:/Users/Asus/section-team-v0.2.1',
+      SECTION_TEAM_AUTO_INSTALL_SKILLS: '0', DISABLE_AUTOUPDATER: '1', ENABLE_CLAUDEAI_MCP_SERVERS: 'false', CLAUDE_CODE_PLUGIN_DIRS: 'C:/Users/dev/section-team-v0.2.1',
       CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: '0', CLAUDE_CODE_DISABLE_ADVISOR_TOOL: '1',
     },
   })
@@ -296,7 +300,7 @@ test('checkVolumes accepts a memory folder that does not exist yet, by its neare
 // A --settings env value does not reach the plugin's hooks when the shell already sets the variable, so builder
 // runs also get the round's switches in their process environment (checked by a preflight on 2026-10-30).
 test('builderEnv drops session, key and switch variables, sets the round switches and the worktree, and keeps everything else', () => {
-  const parent = { PATH: '/bin', CLAUDECODE: '1', ANTHROPIC_API_KEY: 'k', SECTION_TEAM_AUTO_INSTALL_SKILLS: '1', CLAUDE_CODE_PLUGIN_DIRS: 'C:/Users/Asus/claude-team' }
+  const parent = { PATH: '/bin', CLAUDECODE: '1', ANTHROPIC_API_KEY: 'k', SECTION_TEAM_AUTO_INSTALL_SKILLS: '1', CLAUDE_CODE_PLUGIN_DIRS: 'C:/Users/dev/claude-team' }
   const copy = { ...parent }
   assert.deepEqual(builderEnv(parent, { pluginDir: 'C:/w' }),
     { PATH: '/bin', SECTION_TEAM_AUTO_INSTALL_SKILLS: '0', ENABLE_CLAUDEAI_MCP_SERVERS: 'false', DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_PLUGIN_DIRS: 'C:/w', CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: '0', CLAUDE_CODE_DISABLE_ADVISOR_TOOL: '1' })
@@ -491,7 +495,7 @@ test('publishAtStart checks the sync first, then publishes every run with result
 test('checkConds refuses any setup but solo, team and max (lean included), so a round never runs one initProblems cannot judge', () => {
   assert.doesNotThrow(() => checkConds(['solo', 'team', 'max']))
   assert.doesNotThrow(() => checkConds(['team']))
-  const message = 'a round runs solo, team and max only, got "forced": pass --conds=solo,team,max'
+  const message = 'a round runs solo, team, max and base only, got "forced": pass --conds=solo,team,max'
   assert.throws(() => checkConds(DEFAULT_CONDS), { name: 'RangeError', message }, 'the default setups include forced')
   assert.throws(() => checkConds(['solo', 'forced']), { name: 'RangeError', message })
   assert.throws(() => checkConds(['solo', 'lean']), { name: 'RangeError', message: message.replace('"forced"', '"lean"') })
@@ -613,8 +617,8 @@ function fakeClaudeHome(t) {
 
 test('userListing lists ~/.claude skills and agents without synced/, sorted, and a missing folder as empty', t => {
   const home = fakeClaudeHome(t)
-  assert.deepEqual(userListing(home), ['agents/helper.md', 'skills/tdd', 'skills/tdd/SKILL.md'])
-  assert.deepEqual(userListing(join(home, 'no-such-home')), [])
+  assert.deepEqual(userListing(join(home, '.claude')), ['agents/helper.md', 'skills/tdd', 'skills/tdd/SKILL.md'])
+  assert.deepEqual(userListing(join(home, 'no-such-home', '.claude')), [])
 })
 
 test('watchUserLists stops the batch naming the run when user skills or agents change during or before it; synced/ is ignored', async t => {
@@ -700,10 +704,10 @@ test('checkPin refuses a --plugin other than the pinned worktree and a binary wh
   const binary = join(root, 'claude-2.1.296.exe')
   writeFileSync(binary, 'claude bytes')
   const sha256 = createHash('sha256').update('claude bytes').digest('hex')
-  const pin = { binary, sha256, pluginDir: 'C:/Users/Asus/section-team-v0.2.1' }
-  assert.doesNotThrow(() => checkPin('C:\\Users\\Asus\\Section-Team-v0.2.1\\', pin), 'slashes and case do not matter')
-  assert.throws(() => checkPin('C:/Users/Asus/section-team-v0.2.0', pin),
-    { message: '--plugin=C:/Users/Asus/section-team-v0.2.0 is not the worktree the round pinned: pass --plugin=C:/Users/Asus/section-team-v0.2.1' })
+  const pin = { binary, sha256, pluginDir: 'C:/Users/dev/section-team-v0.2.1' }
+  assert.doesNotThrow(() => checkPin('C:\\Users\\dev\\Section-Team-v0.2.1\\', pin), 'slashes and case do not matter')
+  assert.throws(() => checkPin('C:/Users/dev/section-team-v0.2.0', pin),
+    { message: '--plugin=C:/Users/dev/section-team-v0.2.0 is not the worktree the round pinned: pass --plugin=C:/Users/dev/section-team-v0.2.1' })
   writeFileSync(binary, 'other bytes')
   assert.throws(() => checkPin(pin.pluginDir, pin), { message: `${binary} differs from the binary the round pinned: put the pinned copy back; never re-pin a started round` })
   rmSync(binary)
