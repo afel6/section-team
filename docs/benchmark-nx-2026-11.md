@@ -7,7 +7,7 @@ Round nx measured the release candidate of section-team 0.6.0 (`v0.6.0-rc.1`) ag
 - **L1 missed its quality bar.** L1 is the Balanced direct tier that rc.1 added. On h8, the task built for it, team (rc.1) − base (v0.5.1) was -0.38 in Codex's five-dimension mean, 95% range [-1.67, +0.91], over 5 groups, with Codex as the only judge. The bar was at least -0.25. L1 met its cost bar (0.65× base, 5 runs per setup) and the hidden-test, near-miss and validity bars.
 - **The range includes zero.** The round does not show that the direct tier made worse solutions, and it does not show that it did not. With 5 groups it cannot resolve a difference of a quarter point.
 - **L1 was reverted, as the frozen keep rule requires.** The revert is commit `7dd5bf3`, merged into `next/0.6.0` as `9e76662`.
-- **The released 0.6.0 is rc.1 without L1**, plus docs, data and label changes. No round measured that exact build.
+- **The released 0.6.0 is rc.1 without L1**, plus four hook fixes and two board fixes (unmeasured), docs, labels and board changes. No round measured that exact build.
   - On h8 the team numbers belong to the reverted lever. The nearest measured figure for how 0.6.0 handles a task like h8 is base (v0.5.1).
   - On h9 and h10 L1 did not fire, so team (rc.1) is the closest measured build.
 - **Against plain Claude Code** (reported, no bar; Codex, one judge):
@@ -121,41 +121,52 @@ How to read the bars:
 
 ## What ships in 0.6.0
 
-- L1 was reverted (`7dd5bf3`, merged as `9e76662`). The release is rc.1 without L1, plus the docs, benchmark data and label changes made after the freeze. **No round measured that exact build.**
+- L1 was reverted (`7dd5bf3`, merged as `9e76662`). The release is rc.1 without L1, plus four hook fixes and two board fixes (unmeasured), and the docs, benchmark data, labels and board changes made after the freeze. **No round measured that exact build.**
 - **On h8** the team rows are the reverted lever: its cost, wall time, quality, mainPeak and cost by role. They are not what 0.6.0 costs or scores.
   - The nearest measured figure for how 0.6.0 routes a fix like h8 is base: +1.00 over solo at 2.92× solo's cost (5 groups, Codex, reported).
   - That figure is only approximate. 0.6.0 keeps rc.1's other changes (the safety and trust fixes and the other behaviour changes in the changelog), which v0.5.1 does not have.
 - **On h9 and h10** L1 did not fire, so team (rc.1) is the closest measured build.
 - **The overall cost rows include h8's L1 arm**, so they do not describe 0.6.0 either: team 7.26× solo with the tiers weighted equally (5.97× over all runs), and 0.87× (0.84×) base.
   - An estimate (not a measurement) takes h8 from base and h9 and h10 from team: $1.11 + $1.86 + $10.42 = $13.39 per set of three tasks, 7.48× solo's $1.79.
-- What changed in the behaviour and hook files between the measured commit v0.6.0-rc.1 and the release head, taken at `cb750f5` (the docs commits that follow it touch none of these folders):
+- What changed in the behaviour and hook files between the measured commit v0.6.0-rc.1 and this branch's head, taken at `8678b5f` (later commits to these folders add to the list; re-run the command at the release head before tagging):
 
   ```text
   $ git diff --stat v0.6.0-rc.1 HEAD -- agents brief hooks skills scripts
+   agents/ai-engineer.md        |  3 +-
+   agents/data-scientist.md     |  3 +-
+   agents/plan-advisor.md       |  3 +-
    brief/gate-balanced.md       |  1 -
    brief/tiers-balanced.md      |  2 +-
-   hooks/board-model.d.mts      | 27 ++++++++++++++
-   hooks/fling.mjs              | 68 ++++++++++++++++++++++++++++++++++++
-   hooks/lib/frames.d.mts       |  2 ++
+   hooks/board-model.d.mts      | 27 +++++++++++++
+   hooks/fling.mjs              | 68 +++++++++++++++++++++++++++++++++
+   hooks/lib/frames.d.mts       |  2 +
+   hooks/lib/grade.mjs          | 39 ++++++++++++-------
    hooks/lib/look.d.mts         |  9 +++++
-   hooks/lib/look.mjs           | 33 ++++++++++++++++++
-   hooks/lib/mode.d.mts         | 24 +++++++++++++
+   hooks/lib/look.mjs           | 33 ++++++++++++++++
+   hooks/lib/mode.d.mts         | 24 ++++++++++++
    hooks/lib/mode.mjs           |  7 ++--
-   hooks/lib/names.d.mts        | 12 +++++++
-   hooks/lib/report.d.mts       | 18 ++++++++++
+   hooks/lib/names.d.mts        | 12 ++++++
+   hooks/lib/redact.mjs         | 14 +++++--
+   hooks/lib/report.d.mts       | 18 +++++++++
+   hooks/lib/report.mjs         |  2 +-
    hooks/mode-lines.d.mts       | 11 ++++++
    hooks/office-track.d.mts     |  5 +++
-   hooks/office-track.mjs       |  8 ++---
-   hooks/office.d.mts           |  8 +++++
-   hooks/office.mjs             | 51 +++++++++++++++++----------
-   hooks/register.tsx           | 83 ++++++++++++++++++++++++++++++++++----------
-   hooks/sessions-model.d.mts   |  8 +++++
-   scripts/gen-agents.mjs       | 57 ++++++------------------------
-   skills/direct-build/SKILL.md | 21 -----------
-   20 files changed, 343 insertions(+), 112 deletions(-)
+   hooks/office-track.mjs       |  8 ++--
+   hooks/office.d.mts           |  8 ++++
+   hooks/office.mjs             | 51 ++++++++++++++++---------
+   hooks/register.tsx           | 91 ++++++++++++++++++++++++++++++++++----------
+   hooks/session-start.mjs      | 15 +++++++-
+   hooks/sessions-model.d.mts   |  8 ++++
+   scripts/gen-agents.mjs       | 65 ++++++++-----------------------
+   skills/direct-build/SKILL.md | 21 ----------
+   27 files changed, 407 insertions(+), 143 deletions(-)
   ```
 
-  It covers the revert of the direct tier (the two `brief/` files, `skills/direct-build/SKILL.md` and `scripts/gen-agents.mjs`), the Team Board's office and fling (`hooks/office*.mjs`, `hooks/fling.mjs`, `hooks/lib/look.mjs`, `hooks/register.tsx`), the type declarations (`*.d.mts`) added for `claude plugin validate --strict`, and the mode label (`hooks/lib/mode.mjs`).
+  It covers:
+  - the revert of the direct tier (the two `brief/` files, `skills/direct-build/SKILL.md` and `scripts/gen-agents.mjs`);
+  - the Team Board's office and fling (`hooks/office*.mjs`, `hooks/fling.mjs`, `hooks/lib/look.mjs`, `hooks/register.tsx`) and two board fixes (`f173e8b`, `3cf3085`; unmeasured);
+  - four hook fixes (unmeasured): `5891280` (advisors may start only the namespaced scout helper, in the three advisor files), `f68935c` (more secret shapes redacted, `hooks/lib/redact.mjs`), `4a5a36a` (the grade check skips unreadable rows and says so, `hooks/lib/grade.mjs`, `hooks/lib/report.mjs`) and `7b8ee29` (a session-start warning when section memory is committed, `hooks/session-start.mjs`);
+  - the type declarations (`*.d.mts`) added for `claude plugin validate --strict`, and the mode label (`hooks/lib/mode.mjs`).
 
 ## Results
 

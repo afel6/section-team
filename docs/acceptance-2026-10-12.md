@@ -1,5 +1,7 @@
 # section-team acceptance record, 2026-10-12
 
+> Historical; superseded. The ten desktop rows below that read "pending" were never filled in, and this record is not a test of any later version. The later checks are the fresh-profile record in [how-it-works.md](how-it-works.md#requirements-in-detail) and the benchmark rounds in [benchmark-nx-2026-11.md](benchmark-nx-2026-11.md) and [benchmark-2026-10-24.md](benchmark-2026-10-24.md).
+
 Environment: Windows 11, Claude Code 2.1.296, Node 26.2.0, plugin loaded as `section-team@inline` through `env.CLAUDE_CODE_PLUGIN_DIRS` in `~/.claude/settings.json` (Step 1, done with the user's approval). Plugin commit under test: `e3a83f6`. Times are local (UTC+03:00).
 
 ## CLI acceptance (Step 2)

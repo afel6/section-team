@@ -5,7 +5,7 @@ Each release's full notes are on the [GitHub releases page](https://github.com/a
 ## 0.6.0 (2026-12-14)
 
 **Upgrading from 0.5.1**
-- The roster resets: 0.6.0 ships an empty roster, so run `node "<plugin root>/scripts/assign-skill.mjs" --reapply` to restore the per-user skill assignments you saved.
+- The roster resets: 0.6.0 ships an empty roster. Assignments made under 0.5.1 are not carried over, because 0.5.1 saved them only inside the plugin folder; run `node "<plugin root>/scripts/assign-skill.mjs" <skill> <section>` once per skill. From then on they are saved in `~/.claude/section-team/roster-extra.json`, and `--reapply` restores them after later updates.
 - The `opus` alias that sections and the reviewer use maps by provider: Opus 5.5 on the Anthropic API (since Claude Code 2.1.280), Opus 4.6 on Foundry; Bedrock and Vertex are untested.
 - The Balanced label moves from about 5× to about 7×. That is a re-measurement (round nx), not a price rise.
 - `main` carried unversioned changes after 0.5.1 (the yellow office, and the author's personal skill roster, which 0.6.0 removes) while `plugin.json` still said 0.5.1.
@@ -45,7 +45,7 @@ Each release's full notes are on the [GitHub releases page](https://github.com/a
 
 **Install and updates**
 - The plugin ships an empty roster (`scripts/roster-extra.json`), so sections lose the extra go-to skills 0.5.1's roster gave them and any assignment you made under 0.5.1 (the skills stay installed in `~/.claude/skills/`); to keep one, assign it again once with `node "<plugin root>/scripts/assign-skill.mjs" <skill> <section>`.
-- Your skill assignments are saved in `~/.claude/section-team/roster-extra.json`, outside the plugin folder: after a later `claude plugin update`, `node "<plugin root>/scripts/assign-skill.mjs" --reapply` restores them, and session start shows that exact command when the agents lack one.
+- Your skill assignments are saved in `~/.claude/section-team/roster-extra.json`, outside the plugin folder (0.5.1 kept them inside it, so nothing from 0.5.1 is read): after a later `claude plugin update`, `node "<plugin root>/scripts/assign-skill.mjs" --reapply` restores them, and session start shows that exact command when the agents lack one.
 - add-skill no longer commits in the plugin folder.
 
 **Rule precedence**
