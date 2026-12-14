@@ -49,13 +49,13 @@ const writeFile = (file, text) => {
 
 const sha256 = text => createHash('sha256').update(text).digest('hex')
 const VERSION = ROUND_CLI_VERSION
-const PLUGIN_DIR = 'C:/Users/Asus/section-team-v0.2.1'
+const PLUGIN_DIR = 'C:/Users/dev/section-team-v0.2.1'
 const BUILTINS = [
   { name: 'cc-plugin-agents-md', path: 'builtin', source: 'cc-plugin-agents-md@builtin' },
   { name: 'cc-plugin-telemetry', path: 'builtin', source: 'cc-plugin-telemetry@builtin' },
 ]
 const BUILTIN_SOURCES = BUILTINS.map(p => p.source)
-const SECTION_TEAM = { name: 'section-team', path: 'C:\\Users\\Asus\\section-team-v0.2.1', source: PLUGIN_KEY, version: '0.2.1' }
+const SECTION_TEAM = { name: 'section-team', path: 'C:\\Users\\dev\\section-team-v0.2.1', source: PLUGIN_KEY, version: '0.2.1' }
 const SOLO_LISTS = { agents: ['general-purpose'], skills: ['tdd-workflow'] }
 const TEAM_LISTS = { agents: ['general-purpose', 'section-team:backend'], skills: ['tdd-workflow', 'section-team:add-skill'] }
 const SETUPS = ['solo', 'team', 'max']
@@ -93,7 +93,7 @@ test('each setup\'s expected mode record', () => {
 })
 
 test('a stray plugin, an MCP server or plugin-authoring fails', () => {
-  const stray = { name: 'caveman', path: 'C:\\Users\\Asus\\.claude\\plugins\\cache\\caveman', source: 'caveman@caveman' }
+  const stray = { name: 'caveman', path: 'C:\\Users\\dev\\.claude\\plugins\\cache\\caveman', source: 'caveman@caveman' }
   const authoring = { name: 'cc-plugin-plugin-authoring', path: 'builtin', source: 'cc-plugin-plugin-authoring@builtin' }
   assert.deepEqual(problemsOf('solo', { initMessage: init('solo', { plugins: [...BUILTINS, stray] }) }), ['solo: plugins that are not built-ins: caveman@caveman'])
   assert.deepEqual(problemsOf('team', { initMessage: init('team', { mcp_servers: [{ name: 'notion', status: 'connected' }] }) }), ['team: MCP servers loaded: notion'])
@@ -212,7 +212,7 @@ test('syncedListing lists both synced folders, sorted, and treats a missing fold
   ])
 })
 
-const BASE = { version: VERSION, binary: 'C:/Users/Asus/bench-runs/claude-2.1.296.exe', sha256: 'ab12', pluginDir: PLUGIN_DIR, pluginRef: 'v0.2.1', pluginCommit: 'tagged' }
+const BASE = { version: VERSION, binary: 'C:/Users/dev/bench-runs/claude-2.1.296.exe', sha256: 'ab12', pluginDir: PLUGIN_DIR, pluginRef: 'v0.2.1', pluginCommit: 'tagged' }
 const INITS = Object.fromEntries(SETUPS.map(setup => [setup, init(setup)]))
 
 test('pinFor records the round\'s reference from the three inits', () => {

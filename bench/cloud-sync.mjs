@@ -20,7 +20,7 @@ import { homedir } from 'node:os'
 import { basename, dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isMainModule } from '../hooks/lib/paths.mjs'
-import { SECTION_TEAM_VERSION, sha256Of } from './clean-run.mjs'
+import { LEGACY_PIN_TAG, sha256Of } from './clean-run.mjs'
 import {
   EmailFound, accountEmail, batchObjects, checkBranch, commitPaths, fetchBranch, git, holdsEmail, openWorktree, remoteHasBranch, scanAndPush, scanHistory,
   scanOutgoing, tryGit, withoutEmail,
@@ -33,7 +33,7 @@ export const CASES_BRANCH = 'bench/mode-round-cloud-cases'
 export const VERDICTS_BRANCH = 'bench/mode-round-cloud-verdicts'
 const REPO = dirname(dirname(fileURLToPath(import.meta.url)))
 const SYNC_ROOT = join(homedir(), 'bench-sync')
-const PLUGIN_TAG = `v${SECTION_TEAM_VERSION}`
+const PLUGIN_TAG = LEGACY_PIN_TAG
 const USAGE = 'usage: node bench/cloud-sync.mjs push | restore --round=<r> | scan [--rev=<rev>] | publish --branch=<b> [--only=<names>] <path>... | fetch --branch=<b> --path=<p> --out=<new path>'
 const COPY = { recursive: true, verbatimSymlinks: true }
 const PLACEHOLDER = '[account email removed]'

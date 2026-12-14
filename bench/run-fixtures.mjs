@@ -67,7 +67,7 @@ export function soloAttempt(t) {
   const dir = join(root, 'runs', 'easy-0123abcd')
   return {
     root, pin, home, dir, outDir: join(root, 'results', 'easy-solo-mo-r1'),
-    ctx: { pin, installedKeys: ['a@market'], pluginDir: 'C:/Users/Asus/section-team-v0.2.1', pluginVersion: '0.2.1', pluginCommit: 'c0ffee1' },
+    ctx: { pin, installedKeys: ['a@market'], pluginDir: 'C:/Users/dev/section-team-v0.2.1', pluginVersion: '0.2.1', pluginCommit: 'c0ffee1' },
     init: {
       type: 'system', subtype: 'init', model: 'claude-opus-5-5', claude_code_version: '2.1.296', apiKeySource: 'none', mcp_servers: [],
       plugins: [{ name: 'cc-plugin-agents-md', path: 'builtin', source: builtins[0] }], agents: ['general-purpose'], skills: [],

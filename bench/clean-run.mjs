@@ -84,9 +84,11 @@ export function pluginVersionOf(pluginDir) {
   return manifest.version
 }
 
-// Only the tag of a pin from before --plugin-ref (the mode round's, which run.mjs and cloud-sync.mjs restore by it): every
-// arm's expected version is its own worktree's manifest's (pluginVersionOf), and a round with two refs names both.
-export const SECTION_TEAM_VERSION = '0.2.1'
+// The tag of a pin from before --plugin-ref (the mode round's), which run.mjs and cloud-sync.mjs restore such a pin by.
+export const LEGACY_PIN_TAG = 'v0.2.1'
+// The version this checkout's own manifest says, whose tag a new round's --plugin-ref defaults to: every arm's expected
+// version is still its own worktree's manifest's (pluginVersionOf), and a round with two refs names both.
+export const SECTION_TEAM_VERSION = pluginVersionOf(fileURLToPath(new URL('..', import.meta.url)))
 
 // The round's switches, set both in the child environment and in --settings. They are added after the strip, so the
 // parent's own values never reach the child. CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0: claude -p otherwise stops

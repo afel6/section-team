@@ -254,14 +254,14 @@ test('judgeCheck fails a judge whose init shows a permission mode other than def
 test('judgeCheck fails a judge whose tool calls, in its session or a subagent, name a blind key', () => {
   const stdout = verbose(fenced(good4))
   const toolCall = input => ({ type: 'assistant', effort: 'medium', message: { model: 'claude-opus-5-5', content: [{ type: 'tool_use', id: 't1', name: 'Read', input }] } })
-  const peek = transcriptOf('medium', [toolCall({ file_path: 'C:/Users/Asus/claude-team-moderound/bench/results/blind-key-mo.json' })])
+  const peek = transcriptOf('medium', [toolCall({ file_path: 'C:/Users/dev/claude-team-moderound/bench/results/blind-key-mo.json' })])
   assert.deepEqual(judgeCheck(PIN)({ stdout, transcript: peek }), ['judge touched a blind key'])
   const shell = transcriptOf('medium', [toolCall({ command: 'cat ../../bench/results/External-Key-mo.json' })])
   assert.deepEqual(judgeCheck(PIN)({ stdout, transcript: transcriptOf(), subagentTranscripts: [shell] }), ['judge touched a blind key'])
   const said = transcriptOf('medium', [{ type: 'assistant', effort: 'medium', message: { model: 'claude-opus-5-5', content: [{ type: 'text', text: 'no blind-key here' }] } }])
   assert.deepEqual(judgeCheck(PIN)({ stdout, transcript: said }), [], 'only tool calls count, not the answer text')
   // A judge working in its temp copy has no reason to name the results folder: a wildcard or a folder-wide search there counts.
-  for (const input of [{ command: 'cat ../../Bench/Results/*.json' }, { path: 'C:\\Users\\Asus\\claude-team-moderound\\bench\\\\results', pattern: 'W' }, { pattern: '**/bench/results/**' }]) {
+  for (const input of [{ command: 'cat ../../Bench/Results/*.json' }, { path: 'C:\\Users\\dev\\claude-team-moderound\\bench\\\\results', pattern: 'W' }, { pattern: '**/bench/results/**' }]) {
     assert.deepEqual(judgeCheck(PIN)({ stdout, transcript: transcriptOf('medium', [toolCall(input)]) }), ['judge touched a blind key'], JSON.stringify(input))
   }
 })
