@@ -9,7 +9,7 @@ import { applyLook, DEFAULT_LOOK, DEFAULT_MOTION, describeLook, lookFile, NO_HOM
 import type { OfficeLook } from './lib/look.mjs'
 import { parseReport, PREFIX } from './lib/report.mjs'
 import { codeOf, MODE_OPTIONS, modeHint, modeSummary, notAFolder, savedLine, saveFailedLine, unknownModeLine, unreadableModeFile } from './mode-lines.mjs'
-import { officeAlt, officeSvg, ORDER } from './office.mjs'
+import { officeAlt, officeSvg, ORDER, ROOM } from './office.mjs'
 import { trackOffice } from './office-track.mjs'
 import { dashboardCards, HIDE_MS, parseStatus, statusDir, statusRecord } from './sessions-model.mjs'
 
@@ -34,10 +34,10 @@ const CHAT_PILL: Record<SessionState, string> = { 'needs-you': 'needs you', work
 // Three cards across a wide pane, two across a narrow one.
 const cardWidth = (columns: number) => Math.max(18, Math.floor(columns / (columns >= 90 ? 3 : 2)) - 1)
 // The office's size in CSS px: an Svg given none is drawn only about 300 px wide on desktop. A pane is told its width in columns
-// alone, so about 8 px a column, 480 to 1000 px, at the room's 1000 x 620 shape.
+// alone, so about 8 px a column, 240 px up to the room's own width, at the room's shape.
 const officeSize = (columns: number) => {
-  const width = Math.min(1000, Math.max(480, Math.round(columns * 8)))
-  return { width, height: Math.round(width * 0.62) }
+  const width = Math.min(ROOM.w, Math.max(240, Math.round(columns * 8)))
+  return { width, height: Math.round((width * ROOM.h) / ROOM.w) }
 }
 const pad = (n: number) => String(n).padStart(2, '0')
 const today = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
@@ -341,19 +341,23 @@ async function readLook($: EngineInterface, ctx: Ctx): Promise<OfficeLook & { pr
 }
 
 // `/team office` says which look and motion the office has; `/team office <look|motion>` saves another. The file holds only those
-// two, so one that could not be read is simply replaced.
+// two, so one that could not be read is simply replaced. Another chat may have changed the other half since the first read, so the
+// file is read again just before the write and the word applied to it as it is now, as saveName does for names.
+// ponytail: $.fs has no rename or lock, so a save landing between this read and the write is still lost; a lock file if that ever bites.
 async function lookCommand($: EngineInterface, ctx: Ctx, raw: string | undefined): Promise<string> {
-  const { look, motion } = await readLook($, ctx)
-  if (raw === undefined) return describeLook({ look, motion })
-  const { line, next } = applyLook({ look, motion }, raw)
-  if (!next) return line
+  const first = await readLook($, ctx)
+  if (raw === undefined) return describeLook(first)
+  const unchanged = applyLook(first, raw)
+  if (!unchanged.next) return unchanged.line
   const home = await homeDir($)
   if (!home) return NO_HOME_LOOK
+  const { line, next } = applyLook(await readLook($, ctx), raw)
+  if (!next) return line
   try {
     await $.fs.write(lookFile(home), serializeLook(next))
   } catch (error) {
     // The code alone, as the name line gives it: the engine's message carries an absolute path.
-    return `Look not saved: ${codeOf(error) ?? 'the file system refused it'}.`
+    return `Office setting not saved: ${codeOf(error) ?? 'the file system refused it'}.`
   }
   return line
 }

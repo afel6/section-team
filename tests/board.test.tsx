@@ -1171,12 +1171,14 @@ test('on desktop the board draws the office picture, with its alt text, in place
   expect((await ui.find({ key: 'card-frontend' }))?.text).toContain('● Iris · frontend')
 })
 
-test('the office fills the pane: about 8 px a column, 480 to 1000 px wide, at the room\'s 1000 x 620 shape', async ($, on) => {
+test('the office fills the pane: about 8 px a column, 240 to 1000 px wide, at the room\'s 1000 x 620 shape', async ($, on) => {
   const { clock } = world(on)
 
   await $.session.start(START)
   await clock.advance(1000)
-  for (const [columns, width, height] of [[30, 480, 298], [80, 640, 397], [100, 800, 496], [125, 1000, 620], [300, 1000, 620]]) {
+  // Under 30 columns the office keeps 240 px; from 30 to 125 it is 8 px a column, so a pane under 60 columns is no longer
+  // pushed past its own width.
+  for (const [columns, width, height] of [[10, 240, 149], [30, 240, 149], [45, 360, 223], [59, 472, 293], [80, 640, 397], [100, 800, 496], [125, 1000, 620], [300, 1000, 620]]) {
     const ui = await mountOn($ as never, 'desktop', { ...PROPS, bodyColumns: columns })
     const svgs = await ui.findAll({ type: 'Svg' })
     await ui.unmount()
@@ -1320,13 +1322,43 @@ test('with no USERPROFILE or HOME, /team office yellow says so and saves nothing
   expect(seen.writes.filter(w => w.path.endsWith('/office.json'))).toEqual([])
 })
 
+// Another chat changes office.json while this one runs /team office: the disk swaps the file at this command's first read of it,
+// as a save landing between that read and the write would, and the word is applied to the file as it is then.
+const LOOK_RACES = [
+  ['a look it saved is kept beside this motion', 'office lively', '{"v":1,"look":"yellow","motion":"calm"}', 'The office is lively now.', '{"v":1,"look":"yellow","motion":"lively"}'],
+  ['a motion it saved is kept beside this look', 'office yellow', '{"v":1,"look":"night","motion":"lively"}', 'The office is yellow now.', '{"v":1,"look":"yellow","motion":"lively"}'],
+  ['the same change made there writes nothing more', 'office lively', '{"v":1,"look":"night","motion":"lively"}', 'The office is already lively.', '{"v":1,"look":"night","motion":"lively"}'],
+] as const
+
+for (const [what, args, other, line, saved] of LOOK_RACES) {
+  test(`office.json is read again just before /team office saves: ${what}`, async ($, on) => {
+    const { seen } = world(on)
+    const disk: Record<string, string> = { [LOOK_PATH]: '{"v":1,"look":"night","motion":"calm"}' }
+    let armed = false
+    let reads = 0
+    seen.disk = new Proxy(disk, {
+      get: (target, key: string) => {
+        const text = target[key]
+        if (armed && key === LOOK_PATH && ++reads === 1) target[LOOK_PATH] = other
+        return text
+      },
+    })
+
+    await $.session.start(START)
+    armed = true
+    expect(await teamText($ as never, args)).toBe(line)
+    expect(reads).toBe(2)
+    expect(disk[LOOK_PATH]).toBe(saved)
+  })
+}
+
 test('a refused office save gives the code alone', async ($, on) => {
   const { seen } = world(on)
 
   await $.session.start(START)
   seen.denyWrite = "EPERM: operation not permitted, open 'C:\\Users\\u\\.claude\\section-team\\office.json'"
   const text = await teamText($ as never, 'office yellow')
-  expect(text).toBe('Look not saved: EPERM.')
+  expect(text).toBe('Office setting not saved: EPERM.')
   expect(text).not.toMatch(/[\/]|Users|office\.json/)
   expect(LOOK_PATH in seen.disk).toBe(false)
 })
