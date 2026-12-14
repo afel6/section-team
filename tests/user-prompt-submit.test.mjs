@@ -16,7 +16,7 @@ const HOOKS_JSON = fileURLToPath(new URL('../hooks/hooks.json', import.meta.url)
 const PREFIX = 'section-team user-prompt-submit: '
 const BAD_SKILLS = '.team/mode.json: autoInstallSkills must be true or false, so it is ignored'
 const NO_ID = 'mode switch check skipped: no usable session id (letters, digits, - and _ only)'
-const { CLAUDE_PROJECT_DIR: _ignored, ...HOOK_ENV } = process.env
+const { CLAUDE_PROJECT_DIR: _ignored, CLAUDE_CODE_EXECPATH: _cli, ...HOOK_ENV } = process.env
 const tempDir = prefix => realpathSync.native(mkdtempSync(join(tmpdir(), prefix)))
 const tempHome = () => tempDir('ct-home-')
 // A project folder (its path has a space) with .team/ and, when text is given, .team/mode.json.
