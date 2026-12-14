@@ -58,11 +58,24 @@ Each release's full notes are on the [GitHub releases page](https://github.com/a
 - The harness can run a base arm at its own ref, pins the profile, the Claude Code version and the memory limit per batch, and checks the clean profile and the instruction files above the runs folder.
 
 **Known issue**
-- In multi-area work the supervisor can pass final-review fixes on without having them graded again. It was seen in 2 of the 4 plugin runs on round nx's multi-area task h10 (v0.5.1 and rc.1): testing handed back a failing grade (7 of 10) with no fix round, and the supervisor passed the fixes on and marked the final review done. The rule in `brief/core.md` ("only failing fix lists go to the builders") leaves open who grades the fixes. A fix is on the 0.6.1 list.
+- In multi-area work the supervisor can pass final-review fixes on without having them graded again. It was seen in 2 of the 4 plugin runs on round nx's multi-area task h10 (v0.5.1 and rc.1): testing handed back a failing grade (7 of 10) with no fix round, and the supervisor passed the fixes on and marked the final review done. The rule in `brief/core.md` ("only failing fix lists go to the builders") left open who grades the fixes. Since the commit measured above, the brief says the fixed work goes back to the testing section for a new grade, and a Stop notice says when saved REPORTs show a failing final review followed by builder fixes and no later passing testing REPORT (`hooks/lib/regrade.mjs`, `hooks/stop.mjs`). That is a notice, not a refusal, and it is not measured.
 
 **Changed after the measured commit v0.6.0-rc.1**
 
-Round nx measured v0.6.0-rc.1 (`9ec796f`). These commits came after it, newest first; of them, the revert and the four hook fixes (`5891280`, `f68935c`, `4a5a36a`, `7b8ee29`) change how the team works, and `656316c`, `f173e8b` and `3cf3085` change the board.
+Round nx measured v0.6.0-rc.1 (`9ec796f`). These commits came after it, newest first; of them, the revert, the four hook fixes (`5891280`, `f68935c`, `4a5a36a`, `7b8ee29`) and the later hook changes (`021a997`, `409a4ca`, `195c7f7`, `81bb1b4`, `123ecb2`, `348d252`) change how the team works, and `656316c`, `f173e8b`, `3cf3085` and `f8c4ecc` change the board. None of these hook changes was measured.
+- `9ab288d` CI fails a pull request to `main` that changes `hooks/`, `agents/`, `brief/`, `skills/` or `scripts/` without a change to `plugin.json`'s version (`scripts/version-gate.mjs`); no change to how the team works.
+- `348d252` A builder hand-back with no REPORT block is refused, and a done REPORT with no grade counts as changed code when the builder's transcript shows Write, Edit or MultiEdit on a non-doc file; the marketplace listing no longer overclaims the gate.
+- `123ecb2` The project root falls back to `git rev-parse --show-toplevel` before the working folder, for layouts other than `<repo>/.git`.
+- `f8c4ecc` The board's `session.start` hook always passes the event on, `ui.render` hooks get a `.catch`, and the board-missing line reads "did not load or is failing".
+- `81bb1b4` A Stop notice says when a failing final review's fixes were not graded again by the testing section; a notice, not a refusal.
+- `195c7f7` Session start prints a notice when Claude Code is outside the tested range 2.1.318 to 2.1.335.
+- `409a4ca` A plugin icon (no `engines` field: Claude Code 2.1.318 rejects it under `--strict`); the memory guard's Windows lister is a readable `powershell.exe -NoProfile -NonInteractive -Command` call, not an encoded one; `WebFetch` and `Skill` calls now reach the guard hook.
+- `9a1cedf` The round nx recompute prints paired 95% ranges of the plugin-against-solo Codex gaps (h8 base − solo +1.00 [-0.17, +2.17], team − solo +0.62 [-0.74, +1.98]; h9 and h10 have 2 groups, too few for a range); `bench/data/nx/recompute.mjs`, its results doc and tests.
+- `021a997` A hook refuses a builder's, the coder's and the reviewer's `git push`, `reset --hard`, `clean -f`, `branch -D`, `checkout -- .`, `restore .`, `rebase`, `filter-branch`, package publish, `gh release create` and `gh pr merge`, by command text, best effort; `SECTION_TEAM_SKILL_SEARCH=0` makes a hook refuse sections' WebFetch to skills.sh; an advisor may load only the skills its file preloads; the brief gets the re-grade rule.
+- `d058919` Plain-words README, a first-task section, honest provenance and links; docs only.
+- `021feff` Tests pin the moved doc text and check relative links and anchors; tests only.
+- `8678b5f` Tests pin the bug form's optional `Plugin:` line and its fallback; tests only.
+- `4f045e5` Changelog lines for the hook, board and CI fixes, and the README shows the office; docs only.
 - `3c43232` A plugin icon and `docs/img/office.png`, both drawn by the board's own creature code; no change to how the team works.
 - `25c15ac` The bug form's `Plugin:` line is optional, for installs that have no reports yet.
 - `25fc33f` CI's board-and-validate job now fails the build, and runs on Claude Code 2.1.318 and 2.1.335.

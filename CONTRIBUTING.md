@@ -37,6 +37,7 @@ node --test bench/*.test.mjs
 
 ## Releases
 - A release merges to `main` only with a version bump in `.claude-plugin/plugin.json`, because the marketplace serves `main` unless a user pins a ref.
+- A version-bump check on pull requests to `main` (`scripts/version-gate.mjs`, run in CI) fails when `hooks/`, `agents/`, `brief/`, `skills/` or `scripts/` change without a change to the version in `plugin.json`.
 - Tag it `section-team--v<version>` with `claude plugin tag`; earlier tags stay `v0.x.y`.
 
 ## Rules
