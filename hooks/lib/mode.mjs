@@ -22,7 +22,7 @@ export const GATES = Object.freeze({
 
 // The picker label for each mode: rough usage against plain Claude Code. Balanced rounds round nx: v0.6.0-rc.1 over solo on h8-h10
 // with the three tasks weighted equally, 7.26x (7.5x with h8 from v0.5.1, which routes it as 0.6.0 does, the direct tier reverted).
-// Max is about 10x, measured on 0.3.0 and later in rounds p1 and hq; 0.6.0 changes Max only in trust text and the model alias, not re-measured.
+// Max is about 10x, measured on 0.3.0 and later in rounds p1 and hq; not re-measured for 0.6.0, which changes Max too (see the changelog).
 export const MODE_LABELS = Object.freeze({
   balanced: 'Balanced · ~7× usage',
   max: 'Max · ~10× usage',

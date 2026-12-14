@@ -62,7 +62,18 @@ Each release's full notes are on the [GitHub releases page](https://github.com/a
 
 **Changed after the measured commit v0.6.0-rc.1**
 
-Round nx measured v0.6.0-rc.1 (`9ec796f`). These commits came after it, newest first; of them, only the revert changes how the team works, and `656316c` changes the board.
+Round nx measured v0.6.0-rc.1 (`9ec796f`). These commits came after it, newest first; of them, the revert and the four hook fixes (`5891280`, `f68935c`, `4a5a36a`, `7b8ee29`) change how the team works, and `656316c`, `f173e8b` and `3cf3085` change the board.
+- `3c43232` A plugin icon and `docs/img/office.png`, both drawn by the board's own creature code; no change to how the team works.
+- `25c15ac` The bug form's `Plugin:` line is optional, for installs that have no reports yet.
+- `25fc33f` CI's board-and-validate job now fails the build, and runs on Claude Code 2.1.318 and 2.1.335.
+- `3cf3085` The board tells Windows from the `OS` variable, which every supported Claude Code version gives it.
+- `d909247` Tests that the board hooks' `.catch` handlers let an event through once when a hook throws; tests only.
+- `f173e8b` The board's home folder follows the platform as `os.homedir()` does (USERPROFILE on Windows, HOME elsewhere), so the board and the command hooks read the same status files.
+- `7b8ee29` Session start warns when `.claude/agent-memory-local/` holds files committed to git.
+- `4a5a36a` The grade check skips transcript rows that are not JSON instead of giving up on the whole file, and says in one line when it cannot decide (no tool call, or a reviewer answer with no Overall line).
+- `f68935c` Redaction also covers names with pass, passwd, pwd and credential, YAML `name: value` secrets, and `glpat-` and `npm_` tokens.
+- `5891280` Advisors may start only `section-team:scout`; the bare names `architect`, `planner` and `code-explorer` could resolve to your own or a cloned repo's agent with write tools.
+- `13b3961` The README says the small-fix judge gap includes judged correctness, while every setup passed every hidden test; docs only.
 - `536b727` README Quickstart in plain language with a Cost and value section, the fresh-profile install run recorded, trust, upgrade and known-issue notes, and the tests that pin them; docs and tests only.
 - `9de0ccd` Tests pin plugin.json's version to the README and the dated top changelog heading, and every agent's frontmatter to the keys Claude Code reads for plugin agents; tests only.
 - `2d74787` `SECURITY.md` sends reports to the private advisory form, which is on (it said not enabled yet); docs only.

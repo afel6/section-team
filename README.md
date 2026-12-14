@@ -4,10 +4,12 @@
 
 A Claude Code plugin that turns every session into a **supervisor** of a small engineering team: every job goes to an Opus specialist builder **section**, three advisors give advice without changing files, and a builder's done hand-back of changed code needs a passing grade from a **reviewer gate**, or the builder hands back as `partial`, `blocked` or `ungraded`. Each project picks a **mode** (Balanced or Max) or turns the team **off**, and a live **Team Board** shows who is working. Terms: [Glossary](#glossary).
 
+![Team Board office](docs/img/office.png)
+
 Current version: 0.6.0. What changed: [CHANGELOG.md](CHANGELOG.md).
 
 ## Quickstart
-**Who it is for:** multi-area Node.js builds where you want a reviewer gate and saved reports, on a usage plan with room. Every job, questions and quick edits included, wakes an Opus section, so it is not for Q&A or quick edits.
+**Who it is for:** multi-area Node.js builds where you want a reviewer gate and saved reports, on a usage plan with room. Every job, even a question, wakes an Opus section, so it is not for Q&A or quick edits.
 
 **Cost:** about 7× your normal Claude Code usage in Balanced (the default) and about 10× in Max; on a subscription plan, expect to reach your usage limits about 7× sooner in Balanced.
 
