@@ -10,7 +10,8 @@ const ROOM = { w: 1000, h: 620 };
 // The desktop app's pane cell in CSS px: 1ch by 1lh of its body text (anthropic-sans, 14 px on a 20 px line), measured in that
 // font. A pane is told its size in cells alone (bodyColumns, scroll.bodyRows).
 const CELL = { w: 8.4, h: 20 };
-// Below this width the creatures get too small to read: the office stops shrinking to the free height and the pane scrolls.
+// When the free height binds, the drawn room is kept at least this wide, as narrower the creatures get too small to read: the
+// office stops shrinking there and the pane scrolls. (On a pane narrower than this the frame is narrower too.)
 const MIN_FIT_W = 240;
 const MIN_FIT_H = Math.round((MIN_FIT_W * ROOM.h) / ROOM.w);
 // The engine's limit for an Svg's width and height.

@@ -1175,7 +1175,7 @@ test('on desktop the board draws the office picture, with its alt text, in place
 // The office fits the pane's width and its height. A desktop cell is 8.4 by 20 px (1ch by 1lh of the pane's text): the frame
 // is the pane's width, and its height the room's 1000 x 620 shape cut down to what the rest of the board leaves. The test world's
 // rest, in the desktop's px: the supervisor box (3 lines, its double border and padding: 90), its two awake sections' cards under
-// their heading (20 + 10 + 66), the legend (20, or 40 under 52 columns), a 10 px gap after each part and 20 spare: 256 px.
+// their heading (20 + 10 + 66), the legend (20, or 40 under 46 columns), a 10 px gap after each part and 20 spare: 256 px.
 const officeAt = async ($: never, props: object) => {
   const ui = await mountOn($, 'desktop', props)
   const svgs = await ui.findAll({ type: 'Svg' })
