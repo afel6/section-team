@@ -48,9 +48,9 @@ The grade is a same-model check, not calibrated against blind judges, and it ran
 
 ### Your first task
 1. Ask the supervisor in plain words: "Add a `/health` endpoint to the API, with a test."
-2. It wakes the matching section (here backend); the strip shows it, as above, and `/team` opens its box, which reads `Done · <job> · <grade>/10` at the end (`partial`, `blocked` or `ungraded` shows as a problem).
+2. It wakes the matching section (here backend); `/team` opens its box, which reads `Done · <job> · <grade>/10` at the end (`partial`, `blocked` or `ungraded` shows as a problem).
 3. The REPORT is in `.team/reports/<date>/` and ends with a `Plugin:` line (version and mode). `Status:` is `done`, `partial`, `blocked` or `ungraded`; `Quality:` is `<overall>/10 (reviewer, <n> fix rounds)`, or `n/a (no code)`.
-4. The supervisor closes with a `## Team summary` (one line per section, agreements, next steps), saved beside the REPORTs.
+4. The supervisor closes with a `## Team summary`, saved beside the REPORTs.
 
 ## What changes in your sessions
 - **Hooks.** Session start adds the supervisor's brief to every session in every project. SessionStart, UserPromptSubmit, PreToolUse, SubagentStop and Stop run in every session ([run time](docs/how-it-works.md#requirements-in-detail)). They fail open with one line per failure, and a section transcript the context guard or the grade check cannot read gets one line too; the exception is an advisor's write: if that check itself fails, the write is refused.
@@ -77,11 +77,11 @@ Install with `/plugin install section-team --marketplace afel6/section-team`, or
 
 ## Results
 **Round nx (2026-11-23), the newest.** **solo** is plain Claude Code (plugin off), **base** is section-team v0.5.1 and **team** is v0.6.0-rc.1, which added a direct tier (L1) for small fixes, both in Balanced.
-- Tasks h8 (a small fix, 5 groups), h9 (single-area, 2) and h10 (multi-area, 2) were written by Claude agents that week; one judge, Codex, scored every group blind.
+- Tasks h8 (a small fix, 5 groups), h9 (single-area, 2) and h10 (multi-area, 2) were written by Claude agents that week; one judge, Codex, scored every group blind (five-dimension means).
 - L1 met its cost bar (0.65× base on h8) and missed its quality bar (team − base −0.38, 95% CI [−1.67, +0.91] over 5 groups; bar at least −0.25), both pre-registered in the public tag `nx-freeze`, so it was reverted.
 - 0.6.0 is rc.1 without L1, plus hook fixes and checks and board fixes (unmeasured), docs, labels and board changes; no round measured that exact build.
 - The nearest figures for 0.6.0 are base on h8 and team on h9 and h10, where L1 did not fire; h10's quality is not quoted (a flagged run in each group).
-- Gaps against solo are reported, with no pre-set bar. Details: [docs/benchmark-nx-2026-11.md](docs/benchmark-nx-2026-11.md); data: [`bench/data/nx/`](bench/data/nx/).
+- Gaps against solo are reported, with no pre-set bar. Every setup passed every hidden test, so they do not separate the setups. Details: [docs/benchmark-nx-2026-11.md](docs/benchmark-nx-2026-11.md); data: [`bench/data/nx/`](bench/data/nx/).
 
 **Earlier rounds** rest on 2 or 3 runs per setup, with baselines that were not always a clean profile: [docs/benchmark-p1-hq-fx-2026-11.md](docs/benchmark-p1-hq-fx-2026-11.md), [docs/benchmark-2026-10-24.md](docs/benchmark-2026-10-24.md), [baselines](docs/how-it-works.md#earlier-rounds-and-baselines).
 
