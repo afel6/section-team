@@ -32,6 +32,12 @@ const CHAT_COLOR = { 'needs-you': COLOR.waiting, working: COLOR.running, idle: C
 const CHAT_PILL: Record<SessionState, string> = { 'needs-you': 'needs you', working: 'working', idle: 'idle' }
 // Three cards across a wide pane, two across a narrow one.
 const cardWidth = (columns: number) => Math.max(18, Math.floor(columns / (columns >= 90 ? 3 : 2)) - 1)
+// The office's size in CSS px: an Svg given none is drawn only about 300 px wide on desktop. A pane is told its width in columns
+// alone, so about 8 px a column, 480 to 1000 px, at the room's 1000 x 620 shape.
+const officeSize = (columns: number) => {
+  const width = Math.min(1000, Math.max(480, Math.round(columns * 8)))
+  return { width, height: Math.round(width * 0.62) }
+}
 const pad = (n: number) => String(n).padStart(2, '0')
 const today = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 
@@ -554,7 +560,7 @@ export const register: Register = on => {
     const data = await read($, board)
     // The terminal draws no Svg. Elsewhere the office, which shows the sleeping builders too, takes the asleep line's place.
     const office = Svg === undefined || e.surface === 'terminal' ? undefined : data.office
-    const picture = Svg !== undefined && office ? <Svg key="office" source={office.source} alt={office.alt} isInteractive /> : null
+    const picture = Svg !== undefined && office ? <Svg key="office" source={office.source} alt={office.alt} {...officeSize(e.props.bodyColumns ?? 80)} isInteractive /> : null
     const width = cardWidth(e.props.bodyColumns ?? 80)
     const card = (c: BoardCard) => (
       <Box key={`card-${c.id}`} width={width} flexDirection="column" paddingX={1} borderStyle={c.kind === 'advisor' ? 'dashed' : 'round'} borderColor={COLOR[c.state]}>

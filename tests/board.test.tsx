@@ -1139,8 +1139,8 @@ test('a lasting names problem logs once even while another failure keeps happeni
 
 // The office picture: drawn from the poll's office data on every surface but the terminal, in place of the asleep line.
 type Mounted = { find: (q: { key: string }) => Promise<{ text: string } | undefined>; findAll: (q: { type: string }) => Promise<{ props: Record<string, unknown> }[]>; unmount: () => Promise<void> }
-const mountOn = ($: { ui: { mount: (t: never) => Promise<Mounted> } }, surface: string) =>
-  $.ui.mount({ plugin: 'section-team', surface, component: 'Pane', requestId: 'team-board', props: PROPS } as never)
+const mountOn = ($: { ui: { mount: (t: never) => Promise<Mounted> } }, surface: string, props: object = PROPS) =>
+  $.ui.mount({ plugin: 'section-team', surface, component: 'Pane', requestId: 'team-board', props } as never)
 // The one office picture's source, as the pane on that surface draws it.
 const officeSource = async ($: never, surface = 'desktop') => {
   const ui = await mountOn($, surface)
@@ -1163,11 +1163,26 @@ test('on desktop the board draws the office picture, with its alt text, in place
   expect(svgs).toHaveLength(1)
   expect(svgs[0]!.props.alt).toMatch(/^The office:/)
   expect(svgs[0]!.props.alt).toContain('Iris (frontend) running')
-  for (const prop of ['width', 'height']) expect(svgs[0]!.props[prop]).toBeUndefined()
+  // Sized to the pane (100 columns at about 8 px), since an Svg with no size is drawn only about 300 px wide on desktop.
+  expect([svgs[0]!.props.width, svgs[0]!.props.height]).toEqual([800, 496])
   // Interactive so a press squishes a creature and a click flings it (no script: CSS :active and SMIL alone).
   expect(svgs.map(s => s.props.isInteractive)).toEqual([true])
   expect(await ui.find({ key: 'asleep' })).toBeUndefined()
   expect((await ui.find({ key: 'card-frontend' }))?.text).toContain('● Iris · frontend')
+})
+
+test('the office fills the pane: about 8 px a column, 480 to 1000 px wide, at the room\'s 1000 x 620 shape', async ($, on) => {
+  const { clock } = world(on)
+
+  await $.session.start(START)
+  await clock.advance(1000)
+  for (const [columns, width, height] of [[30, 480, 298], [80, 640, 397], [100, 800, 496], [125, 1000, 620], [300, 1000, 620]]) {
+    const ui = await mountOn($ as never, 'desktop', { ...PROPS, bodyColumns: columns })
+    const svgs = await ui.findAll({ type: 'Svg' })
+    await ui.unmount()
+    expect(svgs).toHaveLength(1)
+    expect([svgs[0]!.props.width, svgs[0]!.props.height]).toEqual([width, height])
+  }
 })
 
 test('on the terminal the board draws no office picture and keeps the asleep line', async ($, on) => {
