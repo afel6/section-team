@@ -189,6 +189,13 @@ Codex five-dimension means
   h8        7.44      8.44      8.06     -0.38     +0.62  (5 groups)
   h9        9.05      9.65      9.60     -0.05     +0.55  (2 groups)
   h10       7.10      8.50      8.60     +0.10     +1.50  (2 groups)
+paired 95% ranges of the Codex group gaps (per task; the harness's paired t)
+  h8 base−solo: +1.00  95% [-0.17, +2.17]  (5 groups)
+  h8 team−solo: +0.62  95% [-0.74, +1.98]  (5 groups)
+  h9 base−solo: +0.60  95% [–, –]  (2 groups)
+  h9 team−solo: +0.55  95% [–, –]  (2 groups)
+  h10 base−solo: +1.40  95% [–, –]  (2 groups)
+  h10 team−solo: +1.50  95% [–, –]  (2 groups)
 hidden tests passed (mean)
             solo      base      team
   h8        20.0      20.0      20.0  of 20

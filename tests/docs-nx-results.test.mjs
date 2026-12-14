@@ -89,3 +89,10 @@ test('the data READMEs describe the nx folder as it now is', () => {
   for (const file of readdirSync(path(NX)).filter(f => f !== 'README.md')) assert.ok(nx.includes(`| \`${file}\` |`), `nx README row ${file}`)
   assert.ok(nx.includes('node bench/data/nx/recompute.mjs'), 'recompute command')
 })
+
+test('the paired ranges of the Codex group gaps: h8 base−solo and team−solo include zero, and a task with under 3 groups prints no range', () => {
+  const { quality } = tablesOf(path(NX))
+  assert.deepEqual(quality.h8.intervals.baseSolo, { gap: 1, lo: -0.17, hi: 2.17, n: 5 })
+  assert.deepEqual(quality.h8.intervals.teamSolo, { gap: 0.62, lo: -0.74, hi: 1.98, n: 5 })
+  for (const t of ['h9', 'h10']) assert.equal(quality[t].intervals.teamSolo.lo, null, t)
+})
