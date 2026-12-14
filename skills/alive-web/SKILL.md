@@ -26,10 +26,10 @@ Use this only when the user asked for playful, animated or "alive" UI on a websi
 ## Safe
 - No `eval`, `new Function`, `innerHTML` or `dangerouslySetInnerHTML` with text you did not write. No inline event-handler attributes.
 - No `<script src>` from a CDN at runtime: add libraries with the project's package manager, pinned, and let its build bundle them.
-- Sandboxed drawings (a Claude Code mod's `Svg` with `isInteractive`) run no script and strip event attributes. There, use only CSS `:hover`/`:active`, CSS transitions and keyframes, SMIL (`begin` on an element id's event) and `<title>` tooltips; size it with the `width`/`height` props (without them the desktop app draws it at the markup's own width, about 300 px in a narrow slot); keep the source under 131,072 characters.
+- Sandboxed drawings (a Claude Code mod's `Svg` with `isInteractive`) run no script and strip event attributes. There, use only CSS `:hover`/`:active`/`:focus-visible` (with `tabindex="0"`), CSS transitions and keyframes, SMIL (`begin` on an element id's event) and `<title>` tooltips; size it with the `width`/`height` props (without them the desktop app draws it about 300 px wide); keep the source under 131,072 characters.
 
 ## The stack, when installed
-- Design quality: the `impeccable` skill. This machine has its text only: never run its launcher, its hooks or `npx impeccable`.
+- Design quality: the `impeccable` skill. Use its text only: never run its launcher, its hooks or `npx impeccable`.
 - Animation craft: Emil Kowalski's `emil` plugin: `emil:animate`, `emil:review-animations`, `emil:animation-performance`, `emil:fix-layout-shift`, `emil:gestures`, `emil:interrupt-ui`, `emil:remove-animations`.
 - Library: Motion (`motion` on npm, MIT), only in a website project that opted in and only for what CSS cannot do well (gestures, layout and exit animations, springs). Add it pinned to the current major (`npm install motion@15`) and import from `motion/react` or `motion`. Never add it to the Team Board, a dashboard or a sandboxed `Svg`.
 - Skip any part that is not installed; these rules still apply.

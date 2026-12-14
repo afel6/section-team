@@ -1,12 +1,12 @@
 # Playful UI: what is on, what is off, and what you install yourself
 
-Section-team's board is a status tool first. Everything playful is opt-in and calm by default, and reduced motion always wins.
+Section-team's board is a status tool first. The office's wander and easter eggs are opt-in and calm is the default; the hover hop, heart and eye-following are on in both. Reduced motion stills everything but a fling you click.
 
 ## Switch it on and off
 
 - **The office:** `/team office calm` (the default) keeps each creature at its desk or its spot, with a gentle bob. `/team office lively` lets free creatures wander the floor and adds two easter eggs: click the wall clock for a team hop, or click a plant. The choice is saved per user in `~/.claude/section-team/office.json` beside the look (`/team office yellow|night`).
 - **The `alive-web` skill:** a go-to skill of the frontend and UI/UX sections. It loads only when you ask for a playful, animated or "alive" website in that chat or the project's brief, never by itself.
-- **Reduced motion always wins:** with your system's reduce-motion setting on, the office stops its wander, walks, hops and bobs, and the easter eggs keep only their fades; a fling you click still flies. The `alive-web` skill requires the same of the sites it shapes.
+- **Reduced motion:** with your system's reduce-motion setting on, the office stops its wander, walks, hops and bobs, and the easter eggs keep only their fades; a fling you click still flies. The `alive-web` skill requires the same of the sites it shapes.
 - **Emil Kowalski's skills,** if you installed them: `claude plugin disable emil@emilkowalski`.
 - **A skill you gave a section yourself** (for example one of Emil's): `node "<plugin root>/scripts/assign-skill.mjs" --remove <skill>`.
 
