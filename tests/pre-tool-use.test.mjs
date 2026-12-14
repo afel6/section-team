@@ -58,11 +58,12 @@ test('plan-advisor is read-only: Bash refused, Write only inside its memory fold
 })
 
 test('advisors may only spawn read-only helper types', () => {
-  assert.equal(decide(ev('section-team:data-scientist', 'Agent', { subagent_type: 'code-explorer', run_in_background: false })), null)
-  assert.equal(decide(ev('section-team:data-scientist', 'Agent', { subagent_type: 'planner', run_in_background: false })), null)
+  for (const bare of ['code-explorer', 'planner', 'architect']) {
+    assert.match(decide(ev('section-team:data-scientist', 'Agent', { subagent_type: bare, run_in_background: false })), /read-only helpers/, bare)
+    assert.match(decide(ev('section-team:ai-engineer', 'Agent', { subagent_type: bare, run_in_background: false })), /read-only helpers/, bare)
+  }
   assert.match(decide(ev('section-team:data-scientist', 'Agent', { subagent_type: 'Explore' })), /read-only helpers/)
   assert.match(decide(ev('section-team:ai-engineer', 'Agent', { subagent_type: 'Plan' })), /read-only helpers/)
-  assert.equal(decide(ev('section-team:ai-engineer', 'Agent', { subagent_type: 'architect', run_in_background: false })), null)
   assert.equal(decide(ev('section-team:ai-engineer', 'Agent', { subagent_type: 'section-team:scout', run_in_background: false })), null)
   assert.equal(decide(ev('section-team:data-scientist', 'Agent', { subagent_type: 'section-team:scout', run_in_background: false })), null)
   assert.match(decide(ev('section-team:ai-engineer', 'Agent', { subagent_type: 'section-team:coder' })), /read-only helpers/)
