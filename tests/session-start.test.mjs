@@ -19,7 +19,7 @@ const SPIKES = fileURLToPath(new URL('../docs/v3-spikes.md', import.meta.url))
 const FIXTURE = readFileSync(new URL('./fixtures/supervisor-balanced.md', import.meta.url), 'utf8').trim()
 const MARKER = '[section-team supervisor]'
 const UNGRADED_LINE = 'A section REPORT with `Status: ungraded` could not run its reviewer gate: run `section-team:reviewer` on its changed files with this mode\'s gate before you call that work done.'
-const { CLAUDE_PROJECT_DIR: _ignored, ...HOOK_ENV } = process.env
+const { CLAUDE_PROJECT_DIR: _ignored, CLAUDE_CODE_EXECPATH: _cli, ...HOOK_ENV } = process.env
 const tempHome = () => realpathSync.native(mkdtempSync(join(tmpdir(), 'ct-home-')))
 const tempDir = () => realpathSync.native(mkdtempSync(join(tmpdir(), 'ct-cwd-')))
 const repo = () => {
@@ -78,7 +78,7 @@ test('brief: single-area work up to about 600 lines goes to one builder section;
   assert.ok(!brief.includes("Never install a suggested skill without the user's yes."))
   assert.ok(brief.includes('Tell it to give each spec requirement a test that a plausible wrong implementation would fail (NFD instead of NFKD, trim instead of trimEnd, < instead of <=), not only the spec examples.'))
   assert.ok(brief.includes('After a security pass or the final review, send a builder only failing items (what that REPORT lists as failing); list optional findings in your summary as next steps for the user.'))
-  assert.ok(brief.includes('Its verdict and any optional findings come back to you in its REPORT; only failing fix lists go to the builders. Do not ask it to send builders a verdict or optional notes.'))
+  assert.ok(brief.includes('Its verdict and any optional findings come back to you in its REPORT; only failing fix lists go to the builders. Fixes after a failed final review go back to testing to be graded again.'))
 })
 
 test('brief: testing and docs do not count toward the 3-builder plan gate', () => {
