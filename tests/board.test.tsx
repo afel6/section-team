@@ -1256,13 +1256,13 @@ test('/team office yellow saves the look and the next tick paints the office yel
   await $.session.start(START)
   await clock.advance(1000)
   expect(await officeSource($ as never)).not.toContain('#FFE9A3')
-  expect(await teamText($ as never, 'office')).toBe('The office is night. /team office yellow|night changes it.')
+  expect(await teamText($ as never, 'office')).toBe('The office is night and calm. /team office yellow|night or calm|lively changes it.')
   expect(await teamText($ as never, 'office yellow')).toBe('The office is yellow now.')
-  expect(seen.disk[LOOK_PATH]).toBe('{"v":1,"look":"yellow"}')
+  expect(seen.disk[LOOK_PATH]).toBe('{"v":1,"look":"yellow","motion":"calm"}')
   await clock.advance(1000)
   expect(await officeSource($ as never)).toContain('#FFE9A3')
   expect(await teamText($ as never, 'office yellow')).toBe('The office is already yellow.')
-  expect(await teamText($ as never, 'office pink')).toBe('No office look called pink. Looks: night, yellow.')
+  expect(await teamText($ as never, 'office pink')).toBe('No office look or motion called pink. Looks: night, yellow. Motion: calm, lively.')
   expect(await teamText($ as never, 'office night')).toBe('The office is night now.')
   expect(seen.opened).toEqual([])
 })
@@ -1278,9 +1278,37 @@ test('a broken office file draws night and logs once, and /team office yellow me
   expect(logged.map(l => l.to)).toEqual(['debug'])
 
   expect(await teamText($ as never, 'office yellow')).toBe('The office is yellow now.')
-  expect(seen.disk[LOOK_PATH]).toBe('{"v":1,"look":"yellow"}')
+  expect(seen.disk[LOOK_PATH]).toBe('{"v":1,"look":"yellow","motion":"calm"}')
   await clock.advance(1000)
   expect(await officeSource($ as never)).toContain('#FFE9A3')
+})
+
+// The office motion: calm (the default, and what a 0.6.0 file holding only the look reads as) has no wander and no easter eggs;
+// /team office lively saves it beside the look and the next tick redraws the office with both.
+test('/team office lively saves the motion beside the look, and the next tick adds the wander and the easter eggs', async ($, on) => {
+  const { clock, seen } = world(on)
+  seen.disk[LOOK_PATH] = '{"v":1,"look":"yellow"}'
+
+  await $.session.start(START)
+  await clock.advance(1000)
+  const calm = await officeSource($ as never)
+  expect(calm).toContain('#FFE9A3')
+  expect(calm).not.toContain('@keyframes rm')
+  expect(calm).not.toContain('clk.click')
+  expect(await teamText($ as never, 'office')).toBe('The office is yellow and calm. /team office yellow|night or calm|lively changes it.')
+  expect(await teamText($ as never, 'office LIVELY')).toBe('The office is lively now.')
+  expect(seen.disk[LOOK_PATH]).toBe('{"v":1,"look":"yellow","motion":"lively"}')
+  await clock.advance(1000)
+  const lively = await officeSource($ as never)
+  expect(lively).toContain('#FFE9A3')
+  expect(lively).toContain('@keyframes rm')
+  expect(lively).toContain('begin="clk.click')
+  expect(await teamText($ as never, 'office lively')).toBe('The office is already lively.')
+  expect(await teamText($ as never, 'office calm')).toBe('The office is calm now.')
+  expect(seen.disk[LOOK_PATH]).toBe('{"v":1,"look":"yellow","motion":"calm"}')
+  await clock.advance(1000)
+  expect(await officeSource($ as never)).not.toContain('@keyframes rm')
+  expect(seen.opened).toEqual([])
 })
 
 test('with no USERPROFILE or HOME, /team office yellow says so and saves nothing', async ($, on) => {

@@ -66,3 +66,11 @@ test('a look change rebuilds once', () => {
   assert.equal(yellow.rebuild, true)
   assert.equal(trackOffice(yellow.track, { states: {}, names: N, look: 'yellow', now: 3000 }).rebuild, false)
 })
+
+test('a change of look or motion rebuilds the picture once', () => {
+  const calm = trackOffice(undefined, { states: {}, names: N, look: 'night', now: 0 })
+  const lively = trackOffice(calm.track, { states: {}, names: N, look: 'night', motion: 'lively', now: 1000 })
+  assert.equal(lively.rebuild, true)
+  assert.equal(trackOffice(lively.track, { states: {}, names: N, look: 'night', motion: 'lively', now: 2000 }).rebuild, false)
+  assert.equal(trackOffice(lively.track, { states: {}, names: N, look: 'yellow', motion: 'lively', now: 2000 }).rebuild, true)
+})

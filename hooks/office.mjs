@@ -28,16 +28,21 @@ const OFFICE_CSS = '.of-glow{animation:cr-glow 1.8s ease-in-out infinite}'
   // Poke and fling (fling.mjs): the flight's rotate centre is in room units, so its group keeps the view box, not its own box.
   + '.cr-svg .grab{cursor:grab;pointer-events:auto;transform-box:view-box;transform-origin:0 0}.cr-svg .grab:active{cursor:grabbing}'
   + '.squish{transform-origin:50% 100%;transition:transform .12s}.grab:active .squish{transform:scale(1.15,.82)}.grab:active .oops{opacity:1}'
-  // Hover: a squash-and-stretch hop and a heart; a press holds the hop so the squish reads.
-  + '.hop{transform-origin:50% 100%}.grab:hover .hop{animation:of-hop 1.3s ease-in-out infinite}.grab:active .hop{animation:none}'
+  // Hover or keyboard focus: a squash-and-stretch hop and a heart; a press holds the hop so the squish reads.
+  + '.grab:focus-visible{outline:2px solid #2563EB;outline-offset:2px}'
+  + '.hop{transform-origin:50% 100%}.grab:hover .hop,.grab:focus-visible .hop{animation:of-hop 1.3s ease-in-out infinite}.grab:active .hop{animation:none}'
   + '@keyframes of-hop{0%,72%,100%{transform:translateY(0) scale(1,1)}12%{transform:translateY(0) scale(1.1,.88)}'
   + '34%{transform:translateY(-15px) scale(.93,1.08)}52%{transform:translateY(0) scale(1.1,.9)}62%{transform:translateY(0) scale(.97,1.03)}}'
-  + '.joy{transform-origin:50% 100%}.grab:hover .joy{animation:of-joy 1.3s ease-out infinite}'
+  + '.joy{transform-origin:50% 100%}.grab:hover .joy,.grab:focus-visible .joy{animation:of-joy 1.3s ease-out infinite}'
   + '@keyframes of-joy{0%{opacity:0;transform:translateY(6px) scale(.5)}30%{opacity:1;transform:translateY(-6px) scale(1.15)}'
   + '70%{opacity:1;transform:translateY(-12px) scale(1)}100%{opacity:0;transform:translateY(-20px) scale(.9)}}'
   // Eyes ease toward the pointer's zone; only the groups that travel (wander rm, walk wk) get a layer of their own.
   + '.cr-eye{transition:transform .3s ease-out}g[class^=rm],g[class^=wk]{will-change:transform}'
-  + '@media (prefers-reduced-motion: reduce){.grab:hover .joy{opacity:1}}';
+  // The lively office's clock and plants (toys) answer a click with SMIL; their rotate centres are in room units.
+  + '.toy{cursor:pointer;transform-box:view-box;transform-origin:0 0}'
+  // Reduced motion: CSS stops every CSS animation (CREW_CSS), and a CSS transform masks a SMIL transform animation (checked in
+  // Chromium), so the team hop, the plant wiggle and the bloom's rise stay still and only their fades remain. The fling is unchanged.
+  + '@media (prefers-reduced-motion: reduce){.grab:hover .joy,.grab:focus-visible .joy{opacity:1}.cheer,.toy,.bloom{transform:none}}';
 
 // A name outside the rules, or one holding a token the picture bans, draws the creature's default name.
 const nameOf = (names, id) => (typeof names[id] === 'string' && NAME_RE.test(names[id]) && !/href/i.test(names[id]) ? names[id] : CREW[id].name);
@@ -94,6 +99,8 @@ const PALETTES = {
   yellow: { wall: '#FFE9A3', ceil: '#FFD966', trim: '#E8B53A', plank: '#F2D27C', frame: '#E0A82E', sky: '#9ED8FF', stars: '#FFFFFF', rug: '#B8691C', rugEdge: '#FFD966' },
 };
 const LOOKS = Object.keys(PALETTES);
+// How much the office moves on its own: calm (the default) only bobs in place; lively wanders and has easter eggs.
+const MOTIONS = ['calm', 'lively'];
 
 function room(pal) {
   const planks = [120, 170, 220, 420, 470, 520, 570].map((y) => `M0 ${y}H1000`).join('');
@@ -101,20 +108,41 @@ function room(pal) {
     .map(([x, y]) => ell(x, y, 1.6, 1.6)).join('');
   const window = (x) => shape(rrect(x, 12, 124, 46, 6), pal.frame) + shape(rrect(x + 5, 17, 114, 36, 4), pal.sky)
     + shape(`M${x + 60} 17H${x + 64}V53H${x + 60}Z`, pal.frame);
-  const plant = (x) => shape(rrect(x - 11, 46, 22, 20, 4), '#C2703A')
-    + shape(join(ell(x - 7, 38, 5, 11, -25), ell(x + 7, 38, 5, 11, 25), ell(x, 33, 5, 13)), '#4E9E33');
   return shape(rrect(0, 0, ROOM.w, ROOM.h, 22), pal.wall)
     + shape('M22 0H978A22 22 0 0 1 1000 22V70H0V22A22 22 0 0 1 22 0Z', pal.ceil)
     + shape('M0 70H1000V76H0Z', pal.trim)
     + line(planks, pal.plank, 2)
     + window(196) + window(680) + shape(stars, pal.stars, ' class="of-glow2"')
-    + shape(ell(500, 35, 18, 18), '#F1F5F9') + shape(ell(500, 35, 14.5, 14.5), '#E2E8F0')
-    + line('M500 35V25', '#334155', 2.4) + line('M500 35L507 39', '#334155', 2.4)
-    + line('M500 37V22', '#EF4444', 1.2, ' class="of-hand"')
-    + plant(34) + plant(966)
     + shape(rrect(44, 268, 912, 118, 59), pal.rug)
     + line(rrect(56, 278, 888, 98, 49), pal.rugEdge, 2, ' stroke-dasharray="10 8"');
 }
+
+// The wall clock and the two plants, drawn over the gaze zones so a click reaches them. In the lively office each answers a click
+// (SMIL begun by it, no script, at most 1.1 s): the clock (id clk) sets the whole crew hopping once, left to right (cheer below),
+// and a plant (id pl0, pl1) wiggles while a flower pops from it and fades. The calm office draws them still.
+function toys(lively) {
+  const clock = shape(ell(500, 35, 18, 18), '#F1F5F9') + shape(ell(500, 35, 14.5, 14.5), '#E2E8F0')
+    + line('M500 35V25', '#334155', 2.4) + line('M500 35L507 39', '#334155', 2.4)
+    + line('M500 37V22', '#EF4444', 1.2, ' class="of-hand"');
+  const plant = (x, k) => {
+    const pot = shape(rrect(x - 11, 46, 22, 20, 4), '#C2703A')
+      + shape(join(ell(x - 7, 38, 5, 11, -25), ell(x + 7, 38, 5, 11, 25), ell(x, 33, 5, 13)), '#4E9E33');
+    if (!lively) return pot;
+    const id = `pl${k}`;
+    const fx = x + (k ? -12 : 12);
+    const flower = shape(join(ell(fx - 3.4, 22, 3, 3), ell(fx + 3.4, 22, 3, 3), ell(fx, 18.6, 3, 3), ell(fx, 25.4, 3, 3)), '#F472B6')
+      + shape(ell(fx, 22, 2, 2), '#FDE047');
+    return `<g id="${id}" class="toy"><title>Click to wiggle</title>`
+      + `<animateTransform attributeName="transform" type="rotate" values="${[0, -9, 7, -4, 0].map((a) => `${a} ${x} 66`).join(';')}" dur=".7s" begin="${id}.click"/>`
+      + `${pot}<g class="bloom" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.2;.6;1" dur="1.1s" begin="${id}.click"/>`
+      + `<animateTransform attributeName="transform" type="translate" values="0 6;0 -10" calcMode="spline" keyTimes="0;1" keySplines=".2 .8 .3 1" dur="1.1s" begin="${id}.click"/>`
+      + `${flower}</g></g>`;
+  };
+  return (lively ? `<g id="clk" class="toy"><title>Click for a team hop</title>${clock}</g>` : clock) + plant(34, 0) + plant(966, 1);
+}
+// One creature's part of the clock's team hop: a small hop of its cheer group, staggered left to right by desk column.
+const cheer = (i) => `<animateTransform attributeName="transform" type="translate" values="0 0;0 -7;0 0" keyTimes="0;.45;1" calcMode="spline"`
+  + ` keySplines=".2 .8 .4 1;.6 0 .8 .2" dur=".4s" begin="clk.click+${r2((i % 5) * 0.08 + Math.floor(i / 5) * 0.04)}s"/>`;
 
 function chair(section) {
   const { cx, base } = deskSpot(section);
@@ -171,8 +199,9 @@ const PROPS = {
     + shape(join(rrect(x - 6.5, y - 30, 5, 5, 1.2), rrect(x + 1.5, y - 30, 5, 5, 1.2)), '#38BDF8'),
 };
 
-// The free floor a wandering creature's feet stay on: below the top row's desks, above the bottom row's chairs, clear of the walls.
-const FLOOR = { x0: 70, x1: 930, y0: 318, y1: 452 };
+// The free floor a wandering creature's feet stay on: low enough that its head stays under the top row's nameplates, above the
+// bottom row's chairs, clear of the walls.
+const FLOOR = { x0: 70, x1: 930, y0: 336, y1: 452 };
 // A fling flies a creature up to 144 units toward the room's middle from its home spot (fling.mjs), so the middle's side of its
 // wander keeps this much floor free and a flight from anywhere on it stays in the room.
 const FLING_ROOM = 150;
@@ -251,9 +280,9 @@ function moveAge(move, seated, now) {
   return Math.max(0, (now - move.at) / 1000);
 }
 
-// One creature placed in the office. Seated ones sit at the desk, free ones wander the floor; a move
+// One creature placed in the office. Seated ones sit at the desk, free ones stand at their spot (calm) or wander the floor (lively); a move
 // under WALK_S old makes it walk between the two, and later rebuilds carry on from where it is (negative delays).
-function placed(section, state, move, now, name) {
+function placed(section, state, move, now, name, lively) {
   const i = ORDER.indexOf(section);
   const seated = SEATED.has(state);
   const age = moveAge(move, seated, now);
@@ -261,11 +290,12 @@ function placed(section, state, move, now, name) {
   const box = seated ? seatBox(section) : homeBox(i);
   const mood = seated || state === 'done' ? state : 'idle';
   // Wrapped for poke and fling first, so a walk or a wander carries the flight along with the creature.
-  let body = flingMarkup(i, section, box,
-    `<svg x="${box.x}" y="${box.y}" width="${80 * SCALE}" height="${r2(84 * SCALE)}" viewBox="10 10 80 84" overflow="visible">${creatureMarkup(section, mood, -i * 0.37)}</svg>${joy(box)}`,
+  const drawn = `<svg x="${box.x}" y="${box.y}" width="${80 * SCALE}" height="${r2(84 * SCALE)}" viewBox="10 10 80 84" overflow="visible">${creatureMarkup(section, mood, -i * 0.37)}</svg>${joy(box)}`;
+  // The team hop moves a group of its own: on the squish group, whose press transition is on transform, Chromium never shows it.
+  let body = flingMarkup(i, section, box, lively ? `<g class="cheer">${drawn}${cheer(i)}</g>` : drawn,
     `${name} (${section}) ${says(state)}. Click to fling.`);
   let css = gazeCss(i, { x: box.x + 44, y: box.y + 55 });
-  if (!seated) {
+  if (!seated && lively) {
     const roam = roamCss(i);
     const delay = walking ? `${r2(WALK_S - age)}s`
       : `-${r2((age === null ? now / 1000 + i * 1.9 : age - WALK_S) % roam.dur)}s`;
@@ -285,11 +315,12 @@ function placed(section, state, move, now, name) {
 // The whole office as one SVG document. states: section -> board state (missing is asleep, so free);
 // names: section -> the name on its desk; moves: section -> { kind: 'arrive' | 'leave', at: epoch ms };
 // now: epoch ms, so walks and strolls carry on where they were when the picture is rebuilt; one that is not finite counts as 0;
-// look: one of LOOKS, anything else draws night.
-function officeSvg({ states = {}, names = {}, moves = {}, now: clock = 0, look = 'night' } = {}) {
+// look: one of LOOKS, anything else draws night; motion: one of MOTIONS, anything else is calm (no wander, no easter eggs).
+function officeSvg({ states = {}, names = {}, moves = {}, now: clock = 0, look = 'night', motion = 'calm' } = {}) {
   const now = Number.isFinite(clock) ? clock : 0;
   const pal = Object.hasOwn(PALETTES, look) ? PALETTES[look] : PALETTES.night;
-  const plan = ORDER.map((section) => ({ section, ...placed(section, states[section] ?? 'asleep', moves[section], now, nameOf(names, section)) }));
+  const lively = motion === 'lively';
+  const plan = ORDER.map((section) => ({ section, ...placed(section, states[section] ?? 'asleep', moves[section], now, nameOf(names, section), lively) }));
   const rowLayer = (r) => ROWS[r].sections.map((section) => {
     const p = plan.find((q) => q.section === section);
     return chair(section) + (p.inDeskLayer ? p.markup : '') + desk(section, nameOf(names, section))
@@ -300,7 +331,7 @@ function officeSvg({ states = {}, names = {}, moves = {}, now: clock = 0, look =
     .map((p) => p.markup).join('');
   const css = CREW_CSS + OFFICE_CSS + handCss(now) + plan.map((p) => p.css).join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" class="cr-svg" width="${ROOM.w}" height="${ROOM.h}" viewBox="0 0 ${ROOM.w} ${ROOM.h}">`
-    + `<style>${css}</style>${room(pal)}${zones()}<g class="crew">${rowLayer(0)}${corridor}${rowLayer(1)}</g></svg>`;
+    + `<style>${css}</style>${room(pal)}${zones()}${toys(lively)}<g class="crew">${rowLayer(0)}${corridor}${rowLayer(1)}</g></svg>`;
 }
 
 // What the office says to a reader who cannot see it.
@@ -308,8 +339,8 @@ function officeAlt({ states = {}, names = {} } = {}) {
   const seated = ORDER.filter((s) => SEATED.has(states[s] ?? 'asleep'));
   const who = (s) => `${nameOf(names, s)} (${s}) ${states[s]}`;
   const free = ORDER.length - seated.length;
-  return seated.length === 0 ? 'The office: all ten builders are free, strolling the corridor.'
+  return seated.length === 0 ? 'The office: all ten builders are free, in the corridor.'
     : `The office: ${seated.map(who).join(', ')} at their desks; ${free} free in the corridor.`;
 }
 
-export { ORDER, SEATED, WALK_MS, LOOKS, FLOOR, officeSvg, officeAlt, creatureSvg, wanderPoints };
+export { ORDER, SEATED, WALK_MS, LOOKS, MOTIONS, FLOOR, officeSvg, officeAlt, creatureSvg, wanderPoints };

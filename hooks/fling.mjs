@@ -54,7 +54,7 @@ export function flingMarkup(i, section, box, inner, title = '') {
   const cx = r2(box.x + HALF_W);
   const cy = r2(box.y + MID_Y);
   const f = flightFor(section, { x: cx, feet: box.y + FEET_Y });
-  return `<g id="${id}" class="grab">${title ? `<title>${title}</title>` : ''}`
+  return `<g id="${id}" class="grab" tabindex="0">${title ? `<title>${title}</title>` : ''}`
     + `<animateMotion begin="${begin}" dur="${f.dur}s" path="${f.motion}" fill="remove"/>`
     + `<animateTransform attributeName="transform" type="rotate" additive="sum" begin="${begin}" dur="${f.dur}s"`
     + ` values="${f.spin.map((a) => `${a} ${cx} ${cy}`).join(';')}" keyTimes="${f.at}" fill="remove"/>`
