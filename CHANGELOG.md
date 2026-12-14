@@ -53,6 +53,8 @@ Each release's full notes are on the [GitHub releases page](https://github.com/a
 **Changed after the measured commit v0.6.0-rc.1**
 
 Round nx measured v0.6.0-rc.1 (`9ec796f`). These commits came after it, newest first; of them, only the revert changes how the team works, and `656316c` changes the board.
+- `2d74787` `SECURITY.md` sends reports to the private advisory form, which is on (it said not enabled yet); docs only.
+- `b295349` The hooks module and its tests type-check, so `claude plugin validate --strict` passes on Claude Code 2.1.335; no change to how the team works.
 - `656316c` Merge of PR 25 from `main`: `/team office yellow` and the squish-and-fling office (board only).
 - `fe9900c` Round nx's derived data published in `bench/data/nx/`.
 - `9e76662` Merge of the revert below, as round nx's keep rule requires.
