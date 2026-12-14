@@ -549,18 +549,13 @@ test('the README Support section says where to ask and how soon, and a question 
   assertIncludes(form, ['name: Question', 'labels: [question]', 'id: question', 'required: true', 'id: plugin-line'], 'question form')
 })
 
-test('SECURITY.md says whether private reporting is on, and the issue config links only what works', () => {
+test('SECURITY.md sends reports to the private advisory form, which is on, and the issue config links only what works', () => {
   const security = read('SECURITY.md')
   const config = read('.github/ISSUE_TEMPLATE/config.yml')
-  const off = security.includes('Private vulnerability reporting: not enabled yet (checked 2026-11-23)')
-  assert.ok(off || /Private vulnerability reporting: enabled \(checked \d{4}-\d{2}-\d{2}\)/.test(security), 'SECURITY.md states the setting with a date')
-  if (off) {
-    assert.ok(!security.includes('Use GitHub\'s private reporting'), 'no instruction to use a form that is off')
-    assert.ok(config.includes('blank_issues_enabled: false') && security.includes('with the Question form'), 'the interim route names a form that can be opened')
-    assert.ok(read('.github/ISSUE_TEMPLATE/question.yml').includes('name: Question'), 'the Question form exists')
-    assert.ok(!config.includes('security/advisories/new'), 'the issue config does not link the form while it is off')
-    assert.ok(config.includes('/blob/main/SECURITY.md'), 'the issue config links SECURITY.md')
-  }
+  assert.ok(/Private vulnerability reporting: enabled \(checked \d{4}-\d{2}-\d{2}\)/.test(security), 'SECURITY.md states the setting with a date')
+  assert.ok(security.includes('https://github.com/afel6/section-team/security/advisories/new'), 'SECURITY.md links the private advisory form')
+  assert.ok(!security.includes('not enabled yet') && !security.includes('Security contact request'), 'no interim route for a form that is on')
+  assert.ok(config.includes('/blob/main/SECURITY.md'), 'the issue config links SECURITY.md')
 })
 
 test('SECURITY.md lists the known limits', () => {

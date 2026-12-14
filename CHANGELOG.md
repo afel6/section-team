@@ -21,7 +21,7 @@ Each release's full notes are on the [GitHub releases page](https://github.com/a
 - Builders, the coder and the reviewer carry a safety rule no project rule lifts: no push, force-push, deploy, publish, destructive git, command against production or remote services, or delete outside the project of what the job did not make; the supervisor asks you first.
 - The supervisor asks you before it runs an MCP write, send or delete for a section.
 - An advisor's write is refused when the advisor check itself fails.
-- `SECURITY.md` says private vulnerability reporting is not enabled yet, gives the interim route and lists the known limits.
+- `SECURITY.md` sends vulnerability reports to the repository's private advisory form and lists the known limits.
 
 **Behaviour**
 - Sections and the reviewer use the `opus` model alias, so they follow your session's Opus version or the alias default.
