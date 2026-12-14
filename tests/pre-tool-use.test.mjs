@@ -1054,10 +1054,13 @@ const DENIED_COMMANDS = [
   'env X=1 git push', 'env -u HOME X=1 git push', 'X=1 git push', 'sudo -u bob git push', 'nohup git push', 'time git push', 'exec git push', 'command git push',
   'git branch -Df x', 'git branch -fD x', 'git branch --delete --force x', 'git branch -d -f x', 'git branch -df x', 'yarn publish', 'git checkout .', 'git checkout :/',
   'echo hi\ngit push', 'echo hi\r\ngit push',
+  // A quoted value with spaces or parentheses stays one word: the -C/-c value is not read as the subcommand.
+  'git -C "my repo" push', 'git -C "C:/Program Files (x86)/r" push', 'git -c "user.name=A B" push --force', "git -C 'a b' reset --hard",
 ]
 const PASSED_COMMANDS = ['git status', 'git diff', 'git log --oneline', 'git commit -m "push the fix"', 'git checkout -- src/a.mjs', 'git restore src/a.mjs', 'git branch -d old', 'git reset --soft HEAD~1', 'npm test', 'git -C ../repo status', 'echo git push',
   'echo "git push"', "echo 'git reset --hard'", 'git log --grep push', 'git branch -f topic main', 'git checkout main', 'git checkout -b feature', 'bash -c "npm test"',
-  'pwsh -Command "git status"', 'cmd /c dir', 'xargs echo', 'env X=1 npm test', 'yarn install', 'yarn test', 'if true; then echo push; fi', 'git stash push -m wip', 'sh scripts/build.sh']
+  'pwsh -Command "git status"', 'cmd /c dir', 'xargs echo', 'env X=1 npm test', 'yarn install', 'yarn test', 'if true; then echo push; fi', 'git stash push -m wip', 'sh scripts/build.sh',
+  'git -C "my repo" status', 'git -C "C:/Program Files (x86)/r" log']
 
 test('builders and the coder and reviewer helpers are refused push, publish and history-destroying commands, on Bash and PowerShell', () => {
   for (const agent of ['section-team:backend', 'section-team:testing', 'section-team:coder', 'section-team:reviewer']) {

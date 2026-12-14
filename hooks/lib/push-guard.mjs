@@ -52,8 +52,7 @@ const GUARDED = /^(?:.*[\\/])?(?:git|npm|pnpm|yarn|gh)(?:\.exe)?$/i
 // The command's words, quotes removed, with leading `VAR=value` words and shell keywords dropped, so the program is words[0]. After a
 // wrapper the first guarded program is taken, whatever flags and values come between; a segment that starts with anything else is
 // left as it is, so `echo "git push"` and `git log --grep push` stay allowed.
-function words(segment) {
-  const all = segment.replace(/["']/g, '').split(/\s+/).filter(Boolean)
+function words(all) {
   let i = 0
   while (i < all.length && (ASSIGNMENT.test(all[i]) || KEYWORDS.has(all[i].toLowerCase()))) i++
   if (!WRAPPER.test(all[i] ?? '')) return all.slice(i)
@@ -61,16 +60,38 @@ function words(segment) {
   return at < 0 ? [] : all.slice(at)
 }
 
-// The name of the rule a command breaks, or null.
-export function pushRule(command) {
-  if (typeof command !== 'string') return null
-  for (const segment of command.split(SPLIT)) {
+// Quote-blind pass: quotes removed, split everywhere, so `bash -c "git push"` is found.
+const blindSegments = command => command.split(SPLIT).map(s => s.replace(/["']/g, '').split(/\s+/).filter(Boolean))
+
+// Quote-aware pass: a quoted span stays one word and is never split, so `git -C "C:/Program Files (x86)/r" push` is found.
+function quotedSegments(command) {
+  const segments = []
+  let current = ''
+  let quote = null
+  for (const ch of command) {
+    if (quote) quote = ch === quote ? null : quote
+    else if (ch === '"' || ch === "'") quote = ch
+    else if (SPLIT.test(ch)) { segments.push(current); current = ''; continue }
+    current += ch
+  }
+  segments.push(current)
+  return segments.map(s => (s.match(/"[^"]*"?|'[^']*'?|[^\s"']+/g) ?? []).map(w => w.replace(/["']/g, '')).filter(Boolean))
+}
+
+function ruleOf(segments) {
+  for (const segment of segments) {
     const w = words(segment)
     const git = gitCall(w)
     const rule = (git && gitRule(git)) ?? otherRule(w)
     if (rule) return rule
   }
   return null
+}
+
+// The name of the rule a command breaks, or null. A command is denied when either pass finds a rule.
+export function pushRule(command) {
+  if (typeof command !== 'string') return null
+  return ruleOf(blindSegments(command)) ?? ruleOf(quotedSegments(command))
 }
 
 export const pushDenyReason = rule => `section-team: builders never run \`${rule}\` (the no-push, no-destroy rule, enforced by this hook on a best-effort basis); hand back \`Status: blocked\` naming the command and the user can run it themselves.`
