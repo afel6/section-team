@@ -4,6 +4,7 @@ import { homedir } from 'node:os'
 import { join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { assembleBrief, briefHash } from './lib/brief.mjs'
+import { detectCliVersion, driftLine } from './lib/cli-version.mjs'
 import { DEFAULT_MODE, MODE_FILE, OFF_MODE, RETIRED_LINE, modeName, readMode } from './lib/mode.mjs'
 import { isSessionId, modeRecordDir, readBriefHash, recordBriefHash, recordMode } from './lib/mode-record.mjs'
 import { ensureExcluded, ensureNotes, excludeFile, isIgnored, isMainModule, latestSummary, lineOf, projectDirOf, projectRoot, pruneStatus, readStdinJson } from './lib/paths.mjs'
@@ -215,7 +216,8 @@ function briefStillHeld(source, home, sessionId, hash) {
 // sessionId undefined (a direct caller) skips the mode record; any other value is recorded, and a bad one (null from a hook input without an id) becomes a warning.
 // source is the SessionStart source: on 'resume' an unchanged brief is left out; otherwise the full brief goes in and its hash is recorded.
 // now is the clock the prunes compare file times with; pluginRoot is the plugin whose agents/ the user's roster is checked against.
-export function startContext(cwd, home = homedir(), env = process.env, sessionId, { source, now = Date.now(), pluginRoot = PLUGIN_ROOT } = {}) {
+// cliVersion: the running Claude Code's version (main() detects it); null skips the drift notice, so direct callers and tests spawn nothing.
+export function startContext(cwd, home = homedir(), env = process.env, sessionId, { source, now = Date.now(), pluginRoot = PLUGIN_ROOT, cliVersion = null } = {}) {
   const root = projectRoot(cwd)
   const setting = readMode(root)
   // The prunes only delete old files under the home folder, so they run in an off project too: a user whose projects are all off still prunes.
@@ -256,7 +258,7 @@ export function startContext(cwd, home = homedir(), env = process.env, sessionId
   const vetoes = [committedMode, projectEnvLine, teamLine, memoryShippedLine(root)]
   // The user's own roster, told to the user only: the model context stays the same with or without it.
   const roster = attempt('roster check', () => staleRosterLine(home, pluginRoot))
-  const warnings = [setting.problem, skillNotice, retired, ...vetoes, roster.value, ...stepWarnings, projectEnv.warning, summary.warning, held.warning, recorded.warning, roster.warning].filter(warning => warning !== null)
+  const warnings = [setting.problem, skillNotice, retired, ...vetoes, roster.value, driftLine(cliVersion), ...stepWarnings, projectEnv.warning, summary.warning, held.warning, recorded.warning, roster.warning].filter(warning => warning !== null)
   return { context, warnings }
 }
 
@@ -270,7 +272,7 @@ async function main() {
   const input = await readStdinJson()
   const dir = projectDirOf(input)
   if (dir === null) return skipped(input === null ? 'the hook input is not JSON' : 'the hook input has no absolute cwd')
-  const { context, warnings } = startContext(dir, homedir(), process.env, input?.session_id ?? null, { source: input?.source })
+  const { context, warnings } = startContext(dir, homedir(), process.env, input?.session_id ?? null, { source: input?.source, cliVersion: detectCliVersion() })
   const output = context === null ? {} : { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: context } }
   process.stdout.write(JSON.stringify(warnings.length === 0 ? output : { systemMessage: `${MESSAGE_PREFIX}: ${warnings.join('; ')}`, ...output }))
 }
