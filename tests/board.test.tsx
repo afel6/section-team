@@ -700,7 +700,7 @@ const flush = () => new Promise<void>(resolve => setTimeout(resolve, 0))
 
 // The kit's `$` cannot make a hook body throw, so the registered hooks and their .catch handlers are driven directly: a hook that throws
 // is followed by its handler, which lets the event through once. (What the engine does with a throwing hook is the engine's own.)
-test('each of the four watching hooks that throws is followed by a .catch handler that passes the event through once', async () => {
+test('each of the watching hooks that throws is followed by a .catch handler that passes the event through once', async () => {
   const hooks: { event: string; hook: (...args: any[]) => Promise<unknown>; handler?: (...args: any[]) => Promise<unknown> }[] = []
   register(((event: string, matcher: unknown, hook?: (...args: any[]) => Promise<unknown>) => {
     const entry = { event, hook: (hook ?? matcher) as (...args: any[]) => Promise<unknown>, handler: undefined as undefined | ((...args: any[]) => Promise<unknown>) }
@@ -708,7 +708,7 @@ test('each of the four watching hooks that throws is followed by a .catch handle
     return { catch: (handler: (...args: any[]) => Promise<unknown>) => { entry.handler = handler } }
   }) as never, {})
   const watching = hooks.filter(h => h.handler)
-  expect(watching.map(h => h.event)).toEqual(['ui.close', 'ui.close', 'agent.spawn', 'prompt.submit'])
+  expect(watching.map(h => h.event)).toEqual(['ui.close', 'ui.close', 'agent.spawn', 'prompt.submit', 'ui.render', 'ui.render', 'ui.render'])
   for (const { event, hook, handler } of watching) {
     const boom = new Error('boom')
     const event_ = { text: null, subagentType: 'x' }
@@ -720,6 +720,20 @@ test('each of the four watching hooks that throws is followed by a .catch handle
     expect(calls, event).toEqual([event_])
     expect(result, event).toEqual({ passed: true })
   }
+})
+
+test('session.start passes the event on even when a command fails to register', async () => {
+  const hooks: { event: string; hook: (...args: any[]) => Promise<unknown> }[] = []
+  register(((event: string, matcher: unknown, hook?: (...args: any[]) => Promise<unknown>) => {
+    hooks.push({ event, hook: (hook ?? matcher) as (...args: any[]) => Promise<unknown> })
+    return { catch: () => undefined }
+  }) as never, {})
+  const start = hooks.find(h => h.event === 'session.start')!
+  const logs: string[] = []
+  const $ = { command: { register: async () => { throw new Error('no commands') } }, ui: { log: (line: string) => logs.push(line) } }
+  const sent = { sessionId: 's' }
+  expect(await start.hook($, sent, async (e: unknown) => ({ passed: e }))).toEqual({ passed: sent })
+  expect(logs.some(line => line.includes('session start failed: no commands'))).toBe(true)
 })
 
 test('closing the Chats pane stops the poll reading the status folder, and /chats starts it again', async () => {
