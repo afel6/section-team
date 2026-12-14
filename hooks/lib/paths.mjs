@@ -23,7 +23,10 @@ export function isIgnored(cwd, path) {
 
 export function projectRoot(cwd) {
   const common = git(cwd, ['rev-parse', '--path-format=absolute', '--git-common-dir'])
-  return common && /[\\/]\.git$/.test(common) ? resolve(dirname(common)) : resolve(cwd)
+  if (common && /[\\/]\.git$/.test(common)) return resolve(dirname(common))
+  // Any other layout (a git dir kept elsewhere, a bare repo's worktree, a submodule): the checkout's own top folder, before the cwd.
+  const top = common ? git(cwd, ['rev-parse', '--show-toplevel']) : null
+  return top ? resolve(top) : resolve(cwd)
 }
 
 export function excludeFile(cwd) {

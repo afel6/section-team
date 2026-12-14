@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { OFF_UNIGNORED, finalAgentText, keepsOut, sayLine } from './subagent-stop.mjs'
+import { regradeLine } from './lib/regrade.mjs'
 import { isMainModule, latestSummary, lineOf, projectDirOf, projectRoot, readStdinJson, writeReport } from './lib/paths.mjs'
 
 const MESSAGE_PREFIX = 'section-team stop'
@@ -30,6 +31,13 @@ export function saveSummary(e, now = new Date(), env = process.env, say = () => 
   }
   const last = latestSummary(root, now)
   if (last !== null && holds(last, text)) return null
+  // A notice, never a refusal: the supervisor passed fixes on without a testing re-grade (the 0.6.0 known gate hole). Fails open.
+  try {
+    const line = regradeLine(root, last)
+    if (line !== null) say(line)
+  } catch {
+    // the notice is optional: an unreadable report folder must not cost the summary
+  }
   return writeReport(root, 'supervisor-summary', text, now)
 }
 

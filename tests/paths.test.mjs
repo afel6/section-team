@@ -356,3 +356,12 @@ test('projectDirOf prefers an absolute CLAUDE_PROJECT_DIR, then an absolute inpu
   assert.equal(projectDirOf({ cwd: '' }, {}), null)
   assert.equal(projectDirOf({ cwd: 'src' }, { CLAUDE_PROJECT_DIR: 'proj' }), null)
 })
+
+test('a repo whose git folder is kept elsewhere (a layout other than <repo>/.git) still gets the checkout top as its root', () => {
+  const dir = tempDir()
+  git(dir, 'init', '-q', '--separate-git-dir', join(dirname(dir), 'store.git'))
+  const sub = join(dir, 'src', 'deep')
+  mkdirSync(sub, { recursive: true })
+  same(projectRoot(sub), dir)
+  same(projectRoot(dir), dir)
+})

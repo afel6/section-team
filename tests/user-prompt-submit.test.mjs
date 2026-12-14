@@ -430,7 +430,7 @@ test('hooks.json runs the hook on UserPromptSubmit like the other hooks', () => 
 })
 
 // The board-load notice: a session whose Team Board never wrote its status file is told once, after the board had BOARD_GRACE_MS to write it.
-const BOARD_LINE = "section-team: the Team Board did not load in this session (Claude Code's early-access Mods API); /team and the Mode picker are unavailable, and .team/mode.json still sets the mode."
+const BOARD_LINE = "section-team: the Team Board did not load or is failing in this session (Claude Code's early-access Mods API); /team and the Mode picker are unavailable, and .team/mode.json still sets the mode."
 const statusFile = (home, id) => join(home, '.claude', 'section-team', 'sessions', `${id}.json`)
 const markerFile = (home, id) => join(home, '.claude', 'section-team', 'modes', `${id}.board-checked.json`)
 const boardLoaded = (home, id = 's1') => {

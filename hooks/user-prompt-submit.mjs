@@ -72,7 +72,7 @@ export function saveRequest(root, prompt, ignored, now = new Date()) {
 
 // The Team Board writes <statusDir>/<session id>.json on its first poll; Claude Code's early-access Mods API may not load it at all.
 export const BOARD_GRACE_MS = 30000
-const BOARD_LINE = "section-team: the Team Board did not load in this session (Claude Code's early-access Mods API); /team and the Mode picker are unavailable, and .team/mode.json still sets the mode."
+const BOARD_LINE = "section-team: the Team Board did not load or is failing in this session (Claude Code's early-access Mods API); /team and the Mode picker are unavailable, and .team/mode.json still sets the mode."
 // A line that starts this way is a whole sentence for the user, shown as it is rather than behind the hook's name.
 const OWN_SENTENCE = 'section-team: '
 

@@ -231,7 +231,8 @@ test('the handback gate lets graded, partial, blocked, docs-only, advisor and re
   assert.equal(decide(handback('section-team:backend', REPORT_WITH('ungraded — no Agent tool', 'src/api.mjs', null))), null)
   assert.equal(decide(handback('section-team:docs', REPORT_WITH('done', 'README.md', 'n/a (no code)'))), null)
   assert.equal(decide(handback('section-team:ai-engineer', REPORT_WITH('done', 'src/api.mjs', null))), null)
-  assert.equal(decide(ev('section-team:backend', 'SubagentHandback', { message: 'no report here' })), null)
+  assert.equal(decide(ev('section-team:ai-engineer', 'SubagentHandback', { message: 'no report here' })), null)
+  assert.equal(decide(ev('section-team:coder', 'SubagentHandback', { message: 'no report here' })), null)
   assert.equal(decide(ev(undefined, 'SubagentHandback', { message: REPORT_WITH('done', 'src/api.mjs', null) })), null)
 })
 
@@ -251,7 +252,15 @@ test('a builder hand-back that claims done with more than 1200 characters above 
   // Measured on LF text, trimmed: CRLF line ends and blank space around the head do not count.
   assert.equal(decide(withHead('section-team:testing', `\r\n  ${'x'.repeat(600)}\r\n${'y'.repeat(599)}  \r\n`, GRADED)), null)
   assert.equal(decide(withHead('section-team:ai-engineer', 'x'.repeat(5000), REPORT_WITH('done', 'none', 'n/a (no code)'))), null)
-  assert.equal(decide(ev('section-team:backend', 'SubagentHandback', { message: 'x'.repeat(5000) })), null)
+  assert.equal(decide(ev('section-team:ai-engineer', 'SubagentHandback', { message: 'x'.repeat(5000) })), null)
+})
+
+test('a builder hand-back with no REPORT block is refused with one line asking for it; advisors and helpers are not', () => {
+  for (const id of ['backend', 'testing', 'docs', 'mobile']) {
+    assert.match(decide(ev('section-team:' + id, 'SubagentHandback', { message: 'no report here' })), /no `## REPORT` block/, id)
+    assert.equal(decide(ev('section-team:' + id, 'SubagentHandback', { message: 'no report here' })).includes('\n'), false)
+  }
+  for (const id of ['ai-engineer', 'data-scientist', 'plan-advisor', 'coder', 'scout', 'reviewer']) assert.equal(decide(ev('section-team:' + id, 'SubagentHandback', { message: 'no report here' })), null, id)
 })
 
 test('a section may not start a helper in the background on purpose, and an Agent tool without that option is never blocked', () => {
@@ -523,7 +532,7 @@ const sendMessageTo = (agentType, jsonl) => {
 test('hooks.json runs the guard on SendMessage and keeps the tools it already matched', () => {
   const [entry] = JSON.parse(readFileSync(fileURLToPath(new URL('../hooks/hooks.json', import.meta.url)), 'utf8')).hooks.PreToolUse
   const matcher = new RegExp(`^(${entry.matcher})$`)
-  for (const tool of ['SendMessage', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash', 'PowerShell', 'Agent', 'SubagentHandback']) assert.match(tool, matcher)
+  for (const tool of ['SendMessage', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash', 'PowerShell', 'Agent', 'SubagentHandback', 'WebFetch', 'Skill']) assert.match(tool, matcher)
 })
 
 test('a SendMessage to a finished oversized builder head is refused, in the words each caller needs', () => {
@@ -1029,4 +1038,74 @@ test('the spawned hook says in its one systemMessage when the folder cannot be m
   const out = JSON.parse(run.stdout)
   assert.match(out.systemMessage, /^section-team pre-tool-use: scratch folder not made: \S+$/)
   assert.equal(out.hookSpecificOutput, undefined)
+})
+
+const DENIED_COMMANDS = [
+  'git push', 'git push origin main', 'git push --force', 'git push -f origin x', 'git push --force-with-lease',
+  'git -C ../repo push', 'git -c core.editor=true push', 'git.exe push', 'cd x && git push', 'npm test; git push origin x', 'echo hi | git push',
+  'git reset --hard', 'git reset --hard HEAD~1', 'git clean -fd', 'git clean -f', 'git branch -D old', 'git checkout -- .', 'git restore .',
+  'git rebase main', 'git filter-branch --tree-filter x', 'npm publish', 'pnpm publish', 'yarn npm publish', 'gh release create v1', 'gh pr merge 5',
+]
+const PASSED_COMMANDS = ['git status', 'git diff', 'git log --oneline', 'git commit -m "push the fix"', 'git checkout -- src/a.mjs', 'git restore src/a.mjs', 'git branch -d old', 'git reset --soft HEAD~1', 'npm test', 'git -C ../repo status', 'echo git push']
+
+test('builders and the coder and reviewer helpers are refused push, publish and history-destroying commands, on Bash and PowerShell', () => {
+  for (const agent of ['section-team:backend', 'section-team:testing', 'section-team:coder', 'section-team:reviewer']) {
+    for (const tool of ['Bash', 'PowerShell']) {
+      for (const command of DENIED_COMMANDS) assert.match(decide(ev(agent, tool, { command })), /enforced by this hook.*user can run it/, `${agent} ${tool} ${command}`)
+      for (const command of PASSED_COMMANDS) assert.equal(decide(ev(agent, tool, { command })), null, `${agent} ${tool} ${command}`)
+    }
+  }
+})
+
+test('the push rule leaves the main session, other agents and non-shell tools alone', () => {
+  assert.equal(decide(ev(undefined, 'Bash', { command: 'git push' })), null)
+  assert.equal(decide(ev('general-purpose', 'Bash', { command: 'git push' })), null)
+  assert.equal(decide(ev('section-team:backend', 'Write', { command: 'git push' })), null)
+  assert.equal(decide(ev('section-team:backend', 'Bash', {})), null)
+})
+
+test('SECTION_TEAM_SKILL_SEARCH=0 refuses WebFetch of skills.sh for section-team agents only', () => {
+  const fetchOf = (agent, url) => ev(agent, 'WebFetch', { url })
+  const off = { SECTION_TEAM_SKILL_SEARCH: '0' }
+  for (const agent of ['section-team:backend', 'section-team:ai-engineer']) {
+    assert.match(decide(fetchOf(agent, 'https://skills.sh/api/search?q=x'), off), /skills\.sh search is off/)
+    assert.equal(decide(fetchOf(agent, 'https://skills.sh/api/search?q=x'), {}), null)
+    assert.equal(decide(fetchOf(agent, 'https://skills.sh/api/search?q=x'), { SECTION_TEAM_SKILL_SEARCH: '1' }), null)
+    assert.equal(decide(fetchOf(agent, 'https://example.com/skills.sh'), off), null)
+  }
+  assert.equal(decide(fetchOf(undefined, 'https://skills.sh/api/search?q=x'), off), null)
+})
+
+test('advisors load only the skills their file preloads', () => {
+  const skill = (id, name) => ev(`section-team:${id}`, 'Skill', { skill: name })
+  assert.equal(decide(skill('ai-engineer', 'claude-api')), null)
+  assert.match(decide(skill('ai-engineer', 'some-forking-skill')), /only load the skills its file preloads/)
+  assert.match(decide(skill('data-scientist', 'claude-api')), /preloads/)
+  assert.match(decide(skill('plan-advisor', 'x')), /preloads/)
+  assert.equal(decide(skill('backend', 'anything')), null)
+})
+
+// A done REPORT with no grade whose Changed line names no code: the transcript's own writes decide.
+const writeTo = (name, file_path) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id: `toolu_${name}`, name, input: { file_path } }] } })
+const NO_CODE_NAMED = REPORT_WITH('done', 'the cart endpoint', null)
+
+test('a done, ungraded REPORT whose transcript shows Write, Edit or MultiEdit on a non-doc file needs the grade, whatever its Changed line says', () => {
+  for (const tool of ['Write', 'Edit', 'MultiEdit']) {
+    assert.match(decide(gradedHandback([writeTo(tool, 'src/cart.mjs')], NO_CODE_NAMED), {}, tempDir()), /no reviewer grade/, tool)
+  }
+})
+
+test('writes to docs, .team/ or nothing leave a no-code REPORT alone, and so do honest statuses and a graded REPORT', () => {
+  for (const entries of [[readCall], [writeTo('Write', 'README.md')], [writeTo('Edit', 'docs/api.html')], [writeTo('Write', '.team/notes/a.json')], [writeTo('Write', 'notes.txt')]]) {
+    assert.equal(decide(gradedHandback(entries, NO_CODE_NAMED), {}, tempDir()), null)
+  }
+  assert.equal(decide(gradedHandback([writeTo('Write', 'src/cart.mjs')], REPORT_WITH('partial', 'the cart endpoint', null)), {}, tempDir()), null)
+  assert.equal(decide(gradedHandback([writeTo('Write', 'src/cart.mjs')], REPORT_WITH('done', 'the cart endpoint', '9/10 (reviewer, 0 fix rounds)')), {}, tempDir()), null, 'a graded REPORT is not this rule')
+})
+
+test('a transcript that cannot be read leaves a no-code REPORT through with the unread notice, never a refusal', () => {
+  const e = { ...handbackIn(projectWith(null), NO_CODE_NAMED), agent_id: 'gone', session_id: 'sid-9', transcript_path: join(tempDir(), 'sid-9.jsonl') }
+  const verdict = check(e, {}, tempDir())
+  assert.equal(verdict.reason, null)
+  assert.match(verdict.notice, /could not read the section's transcript/)
 })

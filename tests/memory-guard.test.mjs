@@ -456,3 +456,12 @@ test('importing either module starts nothing: no spawn, no kill, no file written
   assert.deepEqual(readdirSync(home), [])
   assert.deepEqual(readdirSync(cwd), [])
 })
+
+test('the Windows lister runs readable -Command text, never an encoded command', async () => {
+  const { listerCommand } = await import('../hooks/lib/memory-guard.mjs')
+  const { file, args } = listerCommand('win32')
+  assert.equal(file, 'powershell.exe')
+  assert.ok(args.includes('-Command'))
+  assert.ok(!args.some(a => /^-enc/i.test(a)))
+  assert.match(args.at(-1), /Get-CimInstance Win32_Process/)
+})

@@ -1,14 +1,14 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
   "name": "section-team",
-  "description": "section-team for Claude Code: a supervisor plus specialist Opus agents, an Opus code-review gate, saved reports and a Team Board",
+  "description": "section-team for Claude Code: a supervisor plus specialist Opus agents, an Opus code-review gate (best effort), saved reports and a Team Board",
   "owner": {
     "name": "Raouf"
   },
   "plugins": [
     {
       "name": "section-team",
-      "description": "Turns each Claude Code session into a supervisor that hands every job to Opus specialist agents (frontend, backend, testing and more) behind an Opus code-review gate, with saved reports and a live Team Board. Costs about 7x plain Claude Code in Balanced and 10x in Max; /team mode off turns it off for one project.",
+      "description": "Turns each Claude Code session into a supervisor that hands every job to Opus specialist agents (frontend, backend, testing and more) where a builder's done hand-back of changed code needs a passing Opus reviewer grade (a code-review gate, best effort), with saved reports and a live Team Board. Costs about 7x plain Claude Code in Balanced and 10x in Max; /team mode off turns it off for one project.",
       "source": "./",
       "category": "development"
     }

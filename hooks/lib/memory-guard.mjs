@@ -58,8 +58,8 @@ const PS_COLUMNS = 'pid=,ppid=,rss=,lstart=,command='
 // { file, args, env } for the platform's lister; env is what to add to the caller's own.
 export function listerCommand(platform) {
   if (platform === 'win32') {
-    const encoded = Buffer.from(WINDOWS_LISTER, 'utf16le').toString('base64')
-    return { file: 'powershell.exe', args: ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded], env: {} }
+    // Readable -Command text, not -EncodedCommand: endpoint tools flag an encoded command line. WINDOWS_LISTER holds no double quote.
+    return { file: 'powershell.exe', args: ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_LISTER.trim()], env: {} }
   }
   // lstart's format follows the locale; C keeps it one shape.
   return { file: 'ps', args: ['-axo', PS_COLUMNS], env: { LC_ALL: 'C' } }

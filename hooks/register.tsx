@@ -414,14 +414,19 @@ export const register: Register = on => {
   const ctx: Ctx = { root: '', rootFrom: '', request: '', lastJson: '', lastError: '', lastNamesLog: '', lastLookLog: '', board: emptyBoard() as BoardData, turnActive: false, mainTurnId: '', lastStatus: '', lastWrite: 0, chatsOpen: false, lastChats: '', polling: false, off: false, boardOpen: false, cache: new Map(), spawns: new Map(), usage: new Map(), office: {} }
 
   on('session.start', async ($, e, next) => {
-    await $.command.register({ name: 'team', description: "Show the Team Board, set this project's mode (/team mode balanced|max|off), name a builder (/team name <section> <name>), or paint the office (/team office yellow|night)" })
-    await $.command.register({ name: 'chats', description: 'Show every open chat as a card' })
-    ctx.root = ''
-    ctx.lastPoll = undefined
-    resetCounts(ctx)
-    // A new session's first poll records no moves: nobody walks from where the last session left them. A /clear keeps the track.
-    ctx.office = {}
-    startPoll($, ctx)
+    // next(e) always runs: a command that fails to register must not stop the session from starting.
+    try {
+      await $.command.register({ name: 'team', description: "Show the Team Board, set this project's mode (/team mode balanced|max|off), name a builder (/team name <section> <name>), or paint the office (/team office yellow|night)" })
+      await $.command.register({ name: 'chats', description: 'Show every open chat as a card' })
+      ctx.root = ''
+      ctx.lastPoll = undefined
+      resetCounts(ctx)
+      // A new session's first poll records no moves: nobody walks from where the last session left them. A /clear keeps the track.
+      ctx.office = {}
+      startPoll($, ctx)
+    } catch (error) {
+      logFailure($, ctx, 'session start', error)
+    }
     return next(e)
   })
 
@@ -532,7 +537,7 @@ export const register: Register = on => {
         <Button key="open-board" label="Board" onPress={() => openBoard($, ctx)} />
       </Box>
     )
-  })
+  }).catch(async ($, e, next) => next(e))
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const table = $.ui.resolve(e)
@@ -586,7 +591,7 @@ export const register: Register = on => {
         </Box>
       </Box>
     )
-  })
+  }).catch(async ($, e, next) => next(e))
 
   // The dashboard: one card per open chat, the ones waiting for you first (dashboardCards sorts), drawn from the chats the poll stored.
   on('ui.render', { component: 'Pane', requestId: CHATS_PANE }, async ($, e) => {
@@ -611,5 +616,5 @@ export const register: Register = on => {
       )
     }
     return <Box key="chats" flexDirection="row" flexWrap="wrap" gap={1}>{data.cards.map(card)}</Box>
-  })
+  }).catch(async ($, e, next) => next(e))
 }

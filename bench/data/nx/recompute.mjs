@@ -14,6 +14,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const { qualities } = await import(pathToFileURL(join(here, '..', '..', 'bars-common.mjs')).href)
+const { sampleSD, tCrit975 } = await import(pathToFileURL(join(here, '..', '..', 'stats.mjs')).href)
 const SETUPS = ['solo', 'base', 'team']
 const TASKS = ['h8', 'h9', 'h10']
 const FILES = ['summary.json', 'judge-nxcx.json', 'blind-key-nxcx.json', 'test-strength-nx.json', 'cost-by-role-nx.json']
@@ -53,6 +54,16 @@ const wallTable = summary => Object.fromEntries(TASKS.map(t => [t, withRatios(pe
   return ms === null ? null : Math.round(ms / 6_000) / 10
 }))]))
 
+// The paired t of the bars (bench/bars.mjs spread: mean gap ± t(0.975, n-1) × SD / √n, from bench/stats.mjs); no range under
+// 3 groups, where two equal gaps would print a range of zero width.
+const RANGE_FLOOR = 3
+function interval(gaps) {
+  const gap = mean(gaps)
+  if (gaps.length < RANGE_FLOOR) return { gap: r2(gap), lo: null, hi: null, n: gaps.length }
+  const half = (tCrit975(gaps.length - 1) * sampleSD(gaps)) / Math.sqrt(gaps.length)
+  return { gap: r2(gap), lo: r2(gap - half), hi: r2(gap + half), n: gaps.length }
+}
+
 // Means over the task's groups judged for every setup, and the mean of the paired group gaps.
 function qualityTable(judge, key) {
   const quals = qualities(judge, key)
@@ -60,7 +71,11 @@ function qualityTable(judge, key) {
     const groups = Object.keys(quals).filter(group => group.slice(0, group.lastIndexOf('-r')) === t && SETUPS.every(setup => Number.isFinite(quals[group][condOf(setup)]?.quality)))
     const q = setup => groups.map(group => quals[group][condOf(setup)].quality)
     const gap = other => r2(mean(groups.map(group => quals[group][condOf('team')].quality - quals[group][condOf(other)].quality)))
-    return [t, { ...perSetup(setup => r2(mean(q(setup)))), teamBase: gap('base'), teamSolo: gap('solo'), groups: groups.length }]
+    const gaps = (a, b) => groups.map(group => quals[group][condOf(a)].quality - quals[group][condOf(b)].quality)
+    return [t, {
+      ...perSetup(setup => r2(mean(q(setup)))), teamBase: gap('base'), teamSolo: gap('solo'), groups: groups.length,
+      intervals: { baseSolo: interval(gaps('base', 'solo')), teamSolo: interval(gaps('team', 'solo')) },
+    }]
   }))
 }
 
@@ -130,6 +145,11 @@ export function linesOf(t) {
     ...ratioTable('cost (USD per run)', t.cost, [...TIERS, ['equal', 'overall, tiers weighted equally'], ['allRuns', 'overall, all runs (total)']], money),
     ...ratioTable('wall time (minutes per run)', t.wall, TIERS, one),
     ...plainTable('Codex five-dimension means', t.quality, two, q => `${signed(q.teamBase).padStart(CELL - 2)}${signed(q.teamSolo).padStart(CELL)}  (${q.groups} groups)`, `${'team−base'.padStart(CELL)}${'team−solo'.padStart(CELL)}`),
+    'paired 95% ranges of the Codex group gaps (per task; the harness\'s paired t)',
+    ...TIERS.flatMap(([id]) => [['baseSolo', 'base−solo'], ['teamSolo', 'team−solo']].map(([k, label]) => {
+      const i = t.quality[id].intervals[k]
+      return `  ${id} ${label}: ${signed(i.gap)}  95% [${signed(i.lo)}, ${signed(i.hi)}]  (${i.n} groups)`
+    })),
     ...plainTable('hidden tests passed (mean)', t.hidden, one, h => `of ${h.tests ?? '–'}`),
     ...plainTable('near-misses caught by the run\'s own suite (mean)', t.nearMiss, one, n => `of ${n.total ?? '–'}${n.notMeasured ? `  (${n.notMeasured} not measured)` : ''}`),
     ...plainTable('mainPeak (tokens, mean)', t.mainPeak, x => show(x, String)),
