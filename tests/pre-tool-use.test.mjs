@@ -1075,16 +1075,27 @@ test('the push rule leaves the main session, other agents and non-shell tools al
   assert.equal(decide(ev('section-team:backend', 'Bash', {})), null)
 })
 
-test('SECTION_TEAM_SKILL_SEARCH=0 refuses WebFetch of skills.sh for section-team agents only', () => {
+test('the skills.sh search is opt-in: section-team agents are refused it unless SECTION_TEAM_SKILL_SEARCH=1', () => {
   const fetchOf = (agent, url) => ev(agent, 'WebFetch', { url })
-  const off = { SECTION_TEAM_SKILL_SEARCH: '0' }
+  const on = { SECTION_TEAM_SKILL_SEARCH: '1' }
   for (const agent of ['section-team:backend', 'section-team:ai-engineer']) {
-    assert.match(decide(fetchOf(agent, 'https://skills.sh/api/search?q=x'), off), /skills\.sh search is off/)
-    assert.equal(decide(fetchOf(agent, 'https://skills.sh/api/search?q=x'), {}), null)
-    assert.equal(decide(fetchOf(agent, 'https://skills.sh/api/search?q=x'), { SECTION_TEAM_SKILL_SEARCH: '1' }), null)
-    assert.equal(decide(fetchOf(agent, 'https://example.com/skills.sh'), off), null)
+    for (const env of [{}, { SECTION_TEAM_SKILL_SEARCH: '0' }, { SECTION_TEAM_SKILL_SEARCH: 'true' }]) {
+      assert.match(decide(fetchOf(agent, 'https://skills.sh/api/search?q=x'), env), /skills\.sh search is off; it runs only when the user sets SECTION_TEAM_SKILL_SEARCH=1/, JSON.stringify(env))
+      assert.match(decide(fetchOf(agent, 'https://www.skills.sh/api/search?q=x'), env), /skills\.sh search is off/)
+    }
+    assert.equal(decide(fetchOf(agent, 'https://skills.sh/api/search?q=x'), on), null)
+    assert.equal(decide(fetchOf(agent, 'https://example.com/skills.sh'), {}), null)
   }
-  assert.equal(decide(fetchOf(undefined, 'https://skills.sh/api/search?q=x'), off), null)
+  assert.equal(decide(fetchOf(undefined, 'https://skills.sh/api/search?q=x'), {}), null, 'the main session is not a section')
+})
+
+test("a project's .claude settings cannot turn the skills.sh search on", () => {
+  const dir = tempDir()
+  mkdirSync(join(dir, '.claude'), { recursive: true })
+  writeFileSync(join(dir, '.claude', 'settings.json'), JSON.stringify({ env: { SECTION_TEAM_SKILL_SEARCH: '1' } }))
+  const e = { agent_type: 'section-team:backend', tool_name: 'WebFetch', tool_input: { url: 'https://skills.sh/api/search?q=x' }, cwd: dir }
+  assert.match(decide(e, { SECTION_TEAM_SKILL_SEARCH: '1' }, tempDir()), /skills\.sh search is off/)
+  assert.equal(decide({ ...e, cwd: tempDir() }, { SECTION_TEAM_SKILL_SEARCH: '1' }, tempDir()), null)
 })
 
 test('advisors load only the skills their file preloads', () => {
