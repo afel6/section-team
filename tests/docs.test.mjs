@@ -544,7 +544,7 @@ test('the how-it-works doc keeps the README details it took, and the README poin
     'Balanced is above the 8.60 scale ceiling', "the handback gate uses the new mode's pass mark at once", 'A change to `autoInstallSkills` applies from the next session.',
     'and prompts are not saved or checked', '(for example, its input names no project folder)', 'then on the two single-area tasks alone',
     '- `npm test` — hook logic (node:test)', '- `node scripts/gen-agents.mjs --check` — agent files match the roster',
-    'Install record, taken on the release branch on 2026-12-14 (Windows 11)', '`claude plugin validate --strict .` exited 0, and the board tests passed 93 and failed 0', 'A plain `uninstall` of a local install fails; it needs `--scope local`.',
+    'Install record, taken on the 0.6.1 branch on 2026-12-14 (Windows 11)', '`claude plugin validate --strict .` exited 0, and the board tests (`claude plugin test .`) passed 95 and failed 0', 'A plain `uninstall` of a local install fails; it needs `--scope local`.',
     "its notes are not your approved decisions until you confirm them",
     'The coder and the reviewer carry the same safety rule.', 'on one Windows laptop',
   ], 'how-it-works doc')

@@ -4,14 +4,25 @@ Each release's full notes are on the [GitHub releases page](https://github.com/a
 
 ## 0.6.1 (2026-12-14)
 
+The board stays a status tool first: playfulness is opt-in and calm by default, and reduced motion always wins. Switches, the optional third-party stack and its licences: [docs/playful-ui.md](docs/playful-ui.md).
+
 **Board**
 - The office fills the pane. The desktop app drew it only about 300 px wide; it now gets a size from the pane's width, about 8 px a column, 480 to 1000 px wide at the room's 1000 x 620 shape. The terminal keeps the text board.
-- Free creatures wander the whole floor between the two rows, across, up, down and on the diagonal, each on its own loop of three or four stops with pauses, eased at its own pace. The loop is seeded by the desk, so a redraw never moves a creature, and it stays clear of the desks and far enough from the walls that a fling stays in the room. Walking to the desk and back, and the fling, work as before.
-- Hover a creature: it hops with a squash and stretch, a heart pops over it, and a tooltip names it with its section and state. Pressing still squishes it and a click still flings it.
+- `/team office calm|lively` sets how much the office moves, saved per user as an optional `motion` field in `office.json` beside the look (still `"v":1`; a file holding only the look reads as calm). `/team office` names both, and `/team office yellow|night` works as before.
+- Calm, the default: each free creature stands at its spot with its gentle bob. Walking to the desk and back, the hover, the eyes and the fling all work.
+- Lively: free creatures wander the whole floor between the two rows, across, up, down and on the diagonal, each on its own loop of three or four stops with pauses, eased at its own pace. The loop is seeded by the desk, so a redraw never moves a creature; it keeps the creatures' heads under the top row's nameplates and far enough from the walls that a fling stays in the room.
+- Lively easter eggs, each started only by a click and over within 1.2 s, with a tooltip hint: click the wall clock and the whole crew hops once, left to right; click a plant and it wiggles while a flower pops from it and fades. The calm office has neither.
+- Hover a creature, or reach it with Tab (it shows a focus ring): it hops with a squash and stretch, a heart pops over it, and a tooltip names it with its section and state. Pressing still squishes it and a click still flings it.
 - Over the empty floor, the creatures' eyes turn toward the pointer (twelve unseen hover zones under the crew).
-- With reduced motion on, the creatures stand still: no wander, walk or hop, and a hovered creature shows its heart without moving.
-- Lighter motion: only transform and opacity animate, only the groups that travel get `will-change: transform`, and sleeping creatures no longer carry a grey filter while they move. A typical office is about 64,100 characters, up from about 51,800 (the limit is 131,072).
-- Both looks, night (the default) and yellow (`/team office yellow`), draw all of this. Not yet tried by hand in the desktop app; checked in a Chromium browser.
+- With reduced motion on, the creatures stand still: no wander, walk, hop or bob; a hovered creature shows its heart without moving, and the easter eggs keep only their fades.
+- Lighter motion: only transform and opacity animate, only the groups that travel get `will-change: transform`, and sleeping creatures no longer carry a grey filter while they move. A typical office is about 62,400 characters calm and 68,000 lively, from about 51,800 in 0.6.0 (the limit is 131,072).
+- Both looks, night (the default) and yellow, draw all of this. Not yet tried by hand in the desktop app; checked in a Chromium browser.
+
+**Skills**
+- New plugin skill `section-team:alive-web`: rules for playful, animated or "alive" website UI, used only when the user asked for that look. It keeps reduced motion, keyboard focus, no layout shift and light motion as requirements, and loads no script from a CDN. The frontend and UI/UX sections list it among their go-to skills; nothing preloads it.
+
+**Docs**
+- New [docs/playful-ui.md](docs/playful-ui.md): how to switch each playful part on and off, the optional third-party stack each user installs (Emil Kowalski's skills, impeccable's text, Motion), with pins, and a licence table.
 
 ## 0.6.0 (2026-12-14)
 
