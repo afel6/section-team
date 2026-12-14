@@ -1163,28 +1163,63 @@ test('on desktop the board draws the office picture, with its alt text, in place
   expect(svgs).toHaveLength(1)
   expect(svgs[0]!.props.alt).toMatch(/^The office:/)
   expect(svgs[0]!.props.alt).toContain('Iris (frontend) running')
-  // Sized to the pane (100 columns at about 8 px), since an Svg with no size is drawn only about 300 px wide on desktop.
-  expect([svgs[0]!.props.width, svgs[0]!.props.height]).toEqual([800, 496])
+  // Sized to the pane, since an Svg with no size is drawn only about 300 px wide on desktop: 100 columns at 8.4 px, at the room's
+  // shape, as the 40 rows leave room for it under the supervisor and over the cards and legend.
+  expect([svgs[0]!.props.width, svgs[0]!.props.height]).toEqual([840, 521])
   // Interactive so a press squishes a creature and a click flings it (no script: CSS :active and SMIL alone).
   expect(svgs.map(s => s.props.isInteractive)).toEqual([true])
   expect(await ui.find({ key: 'asleep' })).toBeUndefined()
   expect((await ui.find({ key: 'card-frontend' }))?.text).toContain('● Iris · frontend')
 })
 
-test('the office fills the pane: about 8 px a column, 240 to 1000 px wide, at the room\'s 1000 x 620 shape', async ($, on) => {
+// 0.6.2: the office fits the pane's width and its height. A desktop cell is 8.4 by 20 px (1ch by 1lh of the pane's text): the frame
+// is the pane's width, and its height the room's 1000 x 620 shape cut down to what the rest of the board leaves. The test world's
+// rest, in the desktop's px: the supervisor box (3 lines, its double border and padding: 90), its two awake sections' cards under
+// their heading (20 + 10 + 66), the legend (20, or 40 under 52 columns), a 10 px gap after each part and 20 spare: 256 px.
+const officeAt = async ($: never, props: object) => {
+  const ui = await mountOn($, 'desktop', props)
+  const svgs = await ui.findAll({ type: 'Svg' })
+  await ui.unmount()
+  expect(svgs).toHaveLength(1)
+  return [svgs[0]!.props.width, svgs[0]!.props.height]
+}
+const sized = (columns: number, bodyRows: number) => ({ ...PROPS, bodyColumns: columns, scroll: { offset: 0, bodyRows } })
+test('the office fits the pane\'s width and height: narrow, half and full windows, tall and short panes', async ($, on) => {
   const { clock } = world(on)
 
   await $.session.start(START)
   await clock.advance(1000)
-  // Under 30 columns the office keeps 240 px; from 30 to 125 it is 8 px a column, so a pane under 60 columns is no longer
-  // pushed past its own width.
-  for (const [columns, width, height] of [[10, 240, 149], [30, 240, 149], [45, 360, 223], [59, 472, 293], [80, 640, 397], [100, 800, 496], [125, 1000, 620], [300, 1000, 620]]) {
-    const ui = await mountOn($ as never, 'desktop', { ...PROPS, bodyColumns: columns })
-    const svgs = await ui.findAll({ type: 'Svg' })
-    await ui.unmount()
-    expect(svgs).toHaveLength(1)
-    expect([svgs[0]!.props.width, svgs[0]!.props.height]).toEqual([width, height])
-  }
+  // Narrow (36 columns, the legend on 2 rows), half window, tall: as wide as the pane, at the room's shape.
+  expect(await officeAt($ as never, sized(36, 40))).toEqual([302, 187])
+  expect(await officeAt($ as never, sized(88, 40))).toEqual([739, 458])
+  expect(await officeAt($ as never, sized(60, 90))).toEqual([504, 312])
+  // Full window and a short pane: as tall as what is left (40 rows: 800 - 256 = 544 px; 24 rows: 480 - 256 = 224 px); the desktop
+  // centres the room in the pane-wide frame.
+  expect(await officeAt($ as never, sized(214, 40))).toEqual([1797, 544])
+  expect(await officeAt($ as never, sized(150, 24))).toEqual([1260, 224])
+  // Too short to read the creatures (nothing left): it stays 149 px tall, 240 px wide, and the pane scrolls.
+  expect(await officeAt($ as never, sized(150, 10))).toEqual([1260, 149])
+  // A pane that says nothing of its height: the width alone.
+  expect(await officeAt($ as never, { ...PROPS, bodyColumns: 100, scroll: undefined })).toEqual([840, 521])
+})
+
+test('the office re-fits when the pane is resized', async ($, on) => {
+  const { clock } = world(on)
+
+  await $.session.start(START)
+  await clock.advance(1000)
+  const ui = await mountOn($ as never, 'desktop', sized(100, 50))
+  const size = async () => (await ui.findAll({ type: 'Svg' })).map(s => [s.props.width, s.props.height])
+  const resize = (props: object) => (ui as unknown as { redraw: (p: object) => Promise<void> }).redraw(props)
+  expect(await size()).toEqual([[840, 521]])
+  // Wider: the free height binds. Narrower: the width binds again. Shorter alone: the height follows.
+  await resize(sized(214, 40))
+  expect(await size()).toEqual([[1797, 544]])
+  await resize(sized(36, 40))
+  expect(await size()).toEqual([[302, 187]])
+  await resize(sized(100, 30))
+  expect(await size()).toEqual([[840, 344]])
+  await ui.unmount()
 })
 
 test('on the terminal the board draws no office picture and keeps the asleep line', async ($, on) => {

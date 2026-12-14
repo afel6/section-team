@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ORDER, SEATED, WALK_MS, PALETTES, LOOKS, MOTIONS, FLOOR, officeSvg, officeAlt, creatureSvg, wanderPoints } from '../hooks/office.mjs'
+import { ORDER, SEATED, WALK_MS, PALETTES, LOOKS, MOTIONS, FLOOR, ROOM, CELL, officeFit, officeSvg, officeAlt, creatureSvg, wanderPoints } from '../hooks/office.mjs'
 import { CREW } from '../hooks/creatures.mjs'
 
 // WCAG contrast ratio between two #RRGGBB colours.
@@ -425,4 +425,46 @@ test('the lively office stays plain vector, with no script and no event attribut
       assert.doesNotMatch(free, /&(?!amp;|lt;|gt;|quot;)/)
     }
   }
+})
+
+// 0.6.2: the office fits its pane's width and height. A pane is told its size in cells alone; the desktop app's cell is 1ch by 1lh
+// of its body text, 8.4 by 20 CSS px. The frame takes the pane's width, and its height is the room's shape cut down to the rows
+// the rest of the board leaves free. The desktop fills the frame with the drawing at the room's shape (the svg's default `meet`),
+// so what shows is the room scaled to the smaller of the two ratios, centred: whole, never stretched, never clipped.
+const drawn = ({ width, height }) => {
+  const scale = Math.min(width / ROOM.w, height / ROOM.h)
+  return { w: ROOM.w * scale, h: ROOM.h * scale }
+}
+test('the office fits a narrow pane, half and full windows, a tall and a short pane: whole, at its shape, no scroll', () => {
+  assert.deepEqual(CELL, { w: 8.4, h: 20 })
+  // [name, columns, free rows, frame, which side binds]
+  const SIZES = [
+    ['narrow pane', 36, 30, { width: 302, height: 187 }, 'width'],
+    ['half window', 88, 33, { width: 739, height: 458 }, 'width'],
+    ['full window', 214, 33, { width: 1797, height: 660 }, 'height'],
+    ['tall pane', 60, 80, { width: 504, height: 312 }, 'width'],
+    ['short pane', 150, 12, { width: 1260, height: 240 }, 'height'],
+  ]
+  for (const [name, columns, rows, frame, bound] of SIZES) {
+    const fit = officeFit(columns, rows)
+    assert.deepEqual(fit, frame, name)
+    // Inside the pane: no wider than its columns, no taller than its free rows, so nothing is clipped and nothing scrolls.
+    assert.ok(fit.width <= columns * CELL.w, `${name}: wider than the pane`)
+    assert.ok(fit.height <= rows * CELL.h, `${name}: taller than the free rows`)
+    const room = drawn(fit)
+    assert.ok(Math.abs(room.w / room.h - ROOM.w / ROOM.h) < 1e-9, `${name}: not at the room's shape`)
+    // It uses the room it has: the binding side is filled to the pixel the rounding leaves.
+    if (bound === 'width') assert.ok(fit.width - room.w < 1, `${name}: not the pane's full width`)
+    else assert.ok(fit.height - room.h < 1 && fit.height === rows * CELL.h, `${name}: not the free height`)
+  }
+})
+
+test('with no free height known the office takes the pane\'s width; a pane too short for it keeps it 240 px wide and scrolls', () => {
+  assert.deepEqual(officeFit(100), { width: 840, height: 521 })
+  // Fewer than 8 free rows (149 px) would draw the creatures too small to read: the office stops there.
+  assert.deepEqual(officeFit(100, 3), { width: 840, height: 149 })
+  assert.deepEqual(officeFit(100, -4), { width: 840, height: 149 })
+  // Never past the engine's 4096 px, never under 1 px.
+  assert.deepEqual(officeFit(1000), { width: 4096, height: 2540 })
+  assert.deepEqual(officeFit(0, 10), { width: 1, height: 1 })
 })

@@ -9,7 +9,7 @@ import { applyLook, DEFAULT_LOOK, DEFAULT_MOTION, describeLook, lookFile, NO_HOM
 import type { OfficeLook } from './lib/look.mjs'
 import { parseReport, PREFIX } from './lib/report.mjs'
 import { codeOf, MODE_OPTIONS, modeHint, modeSummary, notAFolder, savedLine, saveFailedLine, unknownModeLine, unreadableModeFile } from './mode-lines.mjs'
-import { officeAlt, officeSvg, ORDER, ROOM } from './office.mjs'
+import { officeAlt, officeFit, officeSvg, ORDER } from './office.mjs'
 import { trackOffice } from './office-track.mjs'
 import { dashboardCards, HIDE_MS, parseStatus, statusDir, statusRecord } from './sessions-model.mjs'
 
@@ -33,11 +33,24 @@ const CHAT_COLOR = { 'needs-you': COLOR.waiting, working: COLOR.running, idle: C
 const CHAT_PILL: Record<SessionState, string> = { 'needs-you': 'needs you', working: 'working', idle: 'idle' }
 // Three cards across a wide pane, two across a narrow one.
 const cardWidth = (columns: number) => Math.max(18, Math.floor(columns / (columns >= 90 ? 3 : 2)) - 1)
-// The office's size in CSS px: an Svg given none is drawn only about 300 px wide on desktop. A pane is told its width in columns
-// alone, so about 8 px a column, 240 px up to the room's own width, at the room's shape.
-const officeSize = (columns: number) => {
-  const width = Math.min(ROOM.w, Math.max(240, Math.round(columns * 8)))
-  return { width, height: Math.round((width * ROOM.h) / ROOM.w) }
+// The legend's five entries and their gaps, in cells: it wraps on a pane narrower than this.
+const LEGEND_CELLS = 52
+// The desktop app's board metrics in CSS px, read from its renderer: a 20 px line; a gap of 1 is half a line; a bordered box adds
+// its border and 12 px padding above and below (3 px double, 1 px otherwise). SPARE_PX covers one line wrapping unforeseen.
+const PX = { line: 20, gap: 10, doubleBox: 30, box: 26, spare: 20 }
+// What the rest of the desktop board takes of the pane's height, in px, so the office (officeFit) gets what is left and never
+// pushes the status out of sight. Cards wrap three or two to a row (cardWidth), each as tall as its group's tallest.
+const restPx = (columns: number, data: BoardData, awake: BoardCard[]) => {
+  const perRow = Math.max(1, Math.floor((columns + 1) / (cardWidth(columns) + 1)))
+  const groups = (['builder', 'advisor'] as const).map(kind => awake.filter(c => c.kind === kind)).filter(cards => cards.length > 0)
+  const cardPx = (cards: BoardCard[]) => PX.box + PX.line * (2 + Math.max(...cards.map(c => (c.tokens ? 1 : 0) + (c.helpersLine ? 1 : 0))))
+  const parts = [
+    PX.doubleBox + PX.line * (data.teamLine ? 4 : 3),
+    ...groups.map(cards => PX.line + PX.gap + Math.ceil(cards.length / perRow) * cardPx(cards)),
+    PX.line * Math.ceil(LEGEND_CELLS / Math.max(1, columns)),
+  ]
+  // A gap after each part: with the office, the board has one part more.
+  return parts.reduce((sum, px) => sum + px, PX.gap * parts.length + PX.spare)
 }
 const pad = (n: number) => String(n).padStart(2, '0')
 const today = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
@@ -565,8 +578,14 @@ export const register: Register = on => {
     const data = await read($, board)
     // The terminal draws no Svg. Elsewhere the office, which shows the sleeping builders too, takes the asleep line's place.
     const office = Svg === undefined || e.surface === 'terminal' ? undefined : data.office
-    const picture = Svg !== undefined && office ? <Svg key="office" source={office.source} alt={office.alt} {...officeSize(e.props.bodyColumns ?? 80)} isInteractive /> : null
-    const width = cardWidth(e.props.bodyColumns ?? 80)
+    const columns = e.props.bodyColumns ?? 80
+    // Sections nobody woke are one line, not a card each; a heading is drawn only when it has a card under it.
+    const awake = data.cards.filter(c => c.state !== 'asleep')
+    // The office takes the pane's width and the height the rest leaves; the pane's resize draws the board again.
+    const rows = e.props.scroll?.bodyRows
+    const fit = officeFit(columns, rows === undefined ? undefined : rows - restPx(columns, data, awake) / PX.line)
+    const picture = Svg !== undefined && office ? <Svg key="office" source={office.source} alt={office.alt} {...fit} isInteractive /> : null
+    const width = cardWidth(columns)
     const card = (c: BoardCard) => (
       <Box key={`card-${c.id}`} width={width} flexDirection="column" paddingX={1} borderStyle={c.kind === 'advisor' ? 'dashed' : 'round'} borderColor={COLOR[c.state]}>
         {/* A board stored by an earlier version has no names on its cards: the header falls back to the id until the next tick. */}
@@ -577,8 +596,6 @@ export const register: Register = on => {
       </Box>
     )
     const counts = `${data.counts.active} active · ${data.counts.done} done · ${data.counts.problem} problem`
-    // Sections nobody woke are one line, not a card each; a heading is drawn only when it has a card under it.
-    const awake = data.cards.filter(c => c.state !== 'asleep')
     const asleep = data.cards.length - awake.length
     const group = (title: string, kind: BoardCard['kind']) => {
       const cards = awake.filter(c => c.kind === kind)
