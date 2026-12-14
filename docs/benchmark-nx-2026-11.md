@@ -128,7 +128,7 @@ How to read the bars:
 - **On h9 and h10** L1 did not fire, so team (rc.1) is the closest measured build.
 - **The overall cost rows include h8's L1 arm**, so they do not describe 0.6.0 either: team 7.26× solo with the tiers weighted equally (5.97× over all runs), and 0.87× (0.84×) base.
   - An estimate (not a measurement) takes h8 from base and h9 and h10 from team: $1.11 + $1.86 + $10.42 = $13.39 per set of three tasks, 7.48× solo's $1.79.
-- What changed in the behaviour and hook files between the measured commit v0.6.0-rc.1 and this branch's head, taken at `e713e42` (the last commit to these folders; re-run the command at the release head before tagging):
+- What changed in the behaviour and hook files between the measured commit v0.6.0-rc.1 and this branch's head, taken at `e6923d9`, the last commit to these folders before the 0.6.0 tag:
 
   ```text
   $ git diff --stat v0.6.0-rc.1 HEAD -- agents brief hooks skills scripts
@@ -150,39 +150,40 @@ How to read the bars:
    brief/core.md                |   2 +-
    brief/gate-balanced.md       |   1 -
    brief/tiers-balanced.md      |   2 +-
-   hooks/board-model.d.mts      |  27 ++++++++++
-   hooks/fling.mjs              |  68 +++++++++++++++++++++++++
+   hooks/board-model.d.mts      |  27 +++++++++
+   hooks/fling.mjs              |  68 ++++++++++++++++++++++
    hooks/hooks.json             |   2 +-
-   hooks/lib/cli-version.mjs    |  35 +++++++++++++
+   hooks/lib/cli-version.mjs    |  52 +++++++++++++++++
    hooks/lib/frames.d.mts       |   2 +
-   hooks/lib/grade.mjs          |  52 ++++++++++++++-----
-   hooks/lib/look.d.mts         |   9 ++++
-   hooks/lib/look.mjs           |  33 ++++++++++++
+   hooks/lib/grade.mjs          |  89 +++++++++++++++++++++++-----
+   hooks/lib/look.d.mts         |   9 +++
+   hooks/lib/look.mjs           |  33 +++++++++++
    hooks/lib/memory-guard.mjs   |   4 +-
-   hooks/lib/mode.d.mts         |  24 +++++++++
-   hooks/lib/mode.mjs           |   7 +--
-   hooks/lib/names.d.mts        |  12 +++++
+   hooks/lib/mode.d.mts         |  25 ++++++++
+   hooks/lib/mode.mjs           |  48 ++++++++++++++--
+   hooks/lib/names.d.mts        |  12 ++++
    hooks/lib/paths.mjs          |   5 +-
-   hooks/lib/push-guard.mjs     |  59 ++++++++++++++++++++++
-   hooks/lib/redact.mjs         |  14 ++++--
-   hooks/lib/regrade.mjs        |  45 +++++++++++++++++
-   hooks/lib/report.d.mts       |  18 +++++++
+   hooks/lib/push-guard.mjs     |  76 ++++++++++++++++++++++++
+   hooks/lib/redact.mjs         |  27 +++++++--
+   hooks/lib/regrade.mjs        |  48 ++++++++++++++++
+   hooks/lib/report.d.mts       |  18 ++++++
    hooks/lib/report.mjs         |   2 +-
    hooks/mode-lines.d.mts       |  11 ++++
    hooks/office-track.d.mts     |   5 ++
    hooks/office-track.mjs       |   8 +--
    hooks/office.d.mts           |   8 +++
-   hooks/office.mjs             |  51 ++++++++++++-------
-   hooks/pre-tool-use.mjs       |  53 ++++++++++++++++++--
-   hooks/register.tsx           | 116 ++++++++++++++++++++++++++++++++-----------
-   hooks/session-start.mjs      |  23 +++++++--
+   hooks/office.mjs             |  51 ++++++++++------
+   hooks/pre-tool-use.mjs       |  61 ++++++++++++++++++--
+   hooks/register.tsx           | 134 ++++++++++++++++++++++++++++++++-----------
+   hooks/session-start.mjs      |  46 ++++++++++-----
    hooks/sessions-model.d.mts   |   8 +++
-   hooks/stop.mjs               |   8 +++
-   hooks/user-prompt-submit.mjs |   2 +-
-   scripts/gen-agents.mjs       |  67 ++++++-------------------
-   scripts/version-gate.mjs     |  41 +++++++++++++++
-   skills/direct-build/SKILL.md |  21 --------
-   50 files changed, 711 insertions(+), 193 deletions(-)
+   hooks/stop.mjs               |  39 ++++++++++---
+   hooks/user-prompt-submit.mjs |  26 +++++++--
+   scripts/gen-agents.mjs       |  67 ++++++----------------
+   scripts/version-gate.mjs     |  41 +++++++++++++
+   skills/add-skill/SKILL.md    |   2 +-
+   skills/direct-build/SKILL.md |  21 -------
+   51 files changed, 915 insertions(+), 224 deletions(-)
   ```
 
   It covers:
@@ -190,6 +191,7 @@ How to read the bars:
   - the Team Board's office and fling (`hooks/office*.mjs`, `hooks/fling.mjs`, `hooks/lib/look.mjs`, `hooks/register.tsx`) and two board fixes (`f173e8b`, `3cf3085`; unmeasured);
   - four hook fixes (unmeasured): `5891280` (advisors may start only the namespaced scout helper, in the three advisor files), `f68935c` (more secret shapes redacted, `hooks/lib/redact.mjs`), `4a5a36a` (the grade check skips unreadable rows and says so, `hooks/lib/grade.mjs`, `hooks/lib/report.mjs`) and `7b8ee29` (a session-start warning when section memory is committed, `hooks/session-start.mjs`);
   - hook changes made after the four fixes, all unmeasured: `021a997` (`hooks/lib/push-guard.mjs` refuses builders' push and destructive commands, the `SECTION_TEAM_SKILL_SEARCH=0` switch, advisors' Skill limit, the brief's re-grade rule; `hooks/pre-tool-use.mjs`, the agent files, `brief/core.md`), `409a4ca` (`hooks/hooks.json` sends `WebFetch` and `Skill` to the guard hook, a readable memory-guard lister), `195c7f7` (`hooks/lib/cli-version.mjs`, a session-start notice outside the tested Claude Code range), `81bb1b4` (`hooks/lib/regrade.mjs`, `hooks/stop.mjs`, a Stop notice for fixes not graded again), `123ecb2` (`hooks/lib/paths.mjs`, project root fallback), `348d252` (`hooks/lib/grade.mjs`, `hooks/pre-tool-use.mjs`, a hand-back needs a REPORT and a done ungraded REPORT can count as code), `f8c4ecc` (`hooks/register.tsx`, `hooks/user-prompt-submit.mjs`, board hooks pass the event on, the board-missing line) `9ab288d` (`scripts/version-gate.mjs`, run by CI) and `e713e42` (`brief/core.md`: the re-grade rule shortened and the push-guard sentence dropped to stay under the brief size caps; the agent files and the hook keep that rule);
+  - changes made after the last grading round, all unmeasured and ungraded: `df45f70` (tested range to 2.1.345, one notice per version), `84ac0c1` (wrapped push and destructive commands), `2d81a3c` (coder jobs and shell writes count as code), `470296b` (Max's re-grade pass mark), `def868a` (one JSON object from the Stop hook), `a76c7d4` (the board's project root), `e350073` and `e6923d9` (skills.sh search only on opt-in, `skills/add-skill/SKILL.md`), `cfada98` (newest 20 saved prompts kept), `c053da0` (more secret shapes redacted), `9d3ddc1` (a committed Max runs Balanced until you choose Max) and `9854904` (the cost label);
   - the type declarations (`*.d.mts`) added for `claude plugin validate --strict`, and the mode label (`hooks/lib/mode.mjs`).
 
 ## Results
