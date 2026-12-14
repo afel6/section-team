@@ -3,7 +3,7 @@ import type { EngineInterface, Register, Timer } from 'claude-code'
 import type { BoardCard, BoardData, ChatCard, ChatsData, Mode, SessionState, SessionStatus } from '../types'
 import { boardModel, emptyBoard, formatTokens, latestReportFiles, sectionUsage, stripLine } from './board-model.mjs'
 import { isHarnessFrame } from './lib/frames.mjs'
-import { DEFAULT_MODE, MODE_FILE, modeName, OFF_MODE, parseModeFile, serializeMode } from './lib/mode.mjs'
+import { CHOICE_FILE, DEFAULT_MODE, MODE_FILE, modeName, OFF_MODE, parseModeFile, serializeMode } from './lib/mode.mjs'
 import { applyName, DEFAULT_NAMES, listNames, namesFile, NO_HOME_LINE, NOT_READ_LINE, parseNames, serializeNames, UNREADABLE_LINE, unread } from './lib/names.mjs'
 import { applyLook, DEFAULT_LOOK, describeLook, lookFile, NO_HOME_LOOK, NOT_VALID_LOOK, parseLook, serializeLook } from './lib/look.mjs'
 import { parseReport, PREFIX } from './lib/report.mjs'
@@ -85,6 +85,8 @@ async function setMode($: EngineInterface, ctx: Ctx, mode: string): Promise<stri
     fromOff = parseModeFile(previous).off === true
     // $.fs has no rename, so this save is not atomic: a write cut off midway reads as Balanced with a problem line, as bad JSON does.
     await $.fs.write(`${root}/${MODE_FILE}`, serializeMode(previous, mode))
+    // The user's own pick, which a committed Max needs before the hooks run it (readMode in lib/mode.mjs).
+    await $.fs.write(`${root}/${CHOICE_FILE}`, JSON.stringify({ mode }))
   } catch (error) {
     return saveFailedLine(error)
   }

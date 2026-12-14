@@ -139,8 +139,41 @@ function whenFileMissing(root, ending) {
   }
 }
 
-// parseModeFile's answer for a project root (ending as there); an unreadable file or a .team that is not a folder also gives modeUsable false.
-// Never throws and never creates anything.
+// A mode file git tracks came with the repository, so its Max is the repo's choice, not the user's: it runs as Balanced (with
+// committedMax: true) until the user picks Max with /team mode in this clone, which saves CHOICE_FILE beside it. A choice file git
+// tracks came with the repository too, so it does not count.
+export const CHOICE_FILE = '.team/mode-choice.json'
+export const COMMITTED_MAX_LINE = `this repo's committed ${MODE_FILE} asks for Max (about 10× usage), so section-team runs Balanced; run /team mode max to choose Max yourself`
+
+// The paths among names (matched in any letter case) that git tracks under root, lower-cased; none outside git or when git cannot answer.
+function trackedOf(root, names) {
+  try {
+    const run = process.getBuiltinModule('node:child_process').execFileSync
+    const out = run('git', ['-C', root, 'ls-files', '--', ...names.map(name => `:(icase)${name}`)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000, windowsHide: true })
+    return out.split(/\r?\n/).filter(Boolean).map(path => path.toLowerCase())
+  } catch {
+    return [] // outside git the mode file is the user's own
+  }
+}
+
+// Whether the user's own choice file says max.
+function choseMax(root) {
+  try {
+    return JSON.parse(withoutBom(nodeFs().readFileSync(`${root}/${CHOICE_FILE}`, 'utf8')))?.mode === 'max'
+  } catch {
+    return false
+  }
+}
+
+// A Max setting, or Balanced with committedMax when the repo committed that Max and the user has not chosen it. One git call.
+function userMax(root, setting) {
+  const tracked = trackedOf(root, [MODE_FILE, CHOICE_FILE])
+  if (!tracked.includes(MODE_FILE) || (!tracked.includes(CHOICE_FILE) && choseMax(root))) return setting
+  return { ...setting, mode: DEFAULT_MODE, committedMax: true }
+}
+
+// parseModeFile's answer for a project root (ending as there), with a committed Max run as Balanced (userMax); an unreadable file or a
+// .team that is not a folder also gives modeUsable false. Never throws and never creates anything.
 export function readMode(root, ending = BALANCED_ENDING) {
   let text
   try {
@@ -148,7 +181,8 @@ export function readMode(root, ending = BALANCED_ENDING) {
   } catch (err) {
     return err?.code === 'ENOENT' ? whenFileMissing(root, ending) : balancedBecause(readReason(err), ending)
   }
-  return parseModeFile(text, ending)
+  const setting = parseModeFile(text, ending)
+  return setting.mode === 'max' ? userMax(root, setting) : setting
 }
 
 const saveError = (reason, cause) => new Error(`could not save ${MODE_FILE}: ${reason}`, cause === undefined ? undefined : { cause })

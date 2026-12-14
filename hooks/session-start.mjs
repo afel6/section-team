@@ -5,7 +5,7 @@ import { join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { assembleBrief, briefHash } from './lib/brief.mjs'
 import { detectCliVersion, driftLineOnce } from './lib/cli-version.mjs'
-import { DEFAULT_MODE, MODE_FILE, OFF_MODE, RETIRED_LINE, modeName, readMode } from './lib/mode.mjs'
+import { COMMITTED_MAX_LINE, DEFAULT_MODE, MODE_FILE, OFF_MODE, RETIRED_LINE, modeName, readMode } from './lib/mode.mjs'
 import { isSessionId, modeRecordDir, readBriefHash, recordBriefHash, recordMode } from './lib/mode-record.mjs'
 import { ensureExcluded, ensureNotes, excludeFile, isIgnored, isMainModule, latestSummary, lineOf, projectDirOf, projectRoot, pruneStatus, readStdinJson } from './lib/paths.mjs'
 import { settingsVeto } from './lib/project-settings.mjs'
@@ -100,21 +100,20 @@ function memoryShippedLine(root) {
   }
 }
 
-// The modes a committed mode file is named for: the repo, not the user, picked the costlier mode or turned the team off.
-const COMMITTED_NAMES = Object.freeze({ max: 'Max', [OFF_MODE]: 'off' })
-
-// The user's line when git tracks .team/mode.json and it sets Max or off; null otherwise. git is asked only for those two modes.
+// The user's line when the repo, not the user, chose the mode: a committed Max runs Balanced until the user picks Max (readMode), and a
+// committed off is named; null otherwise. git is asked only for off.
 function committedModeNotice(root, setting) {
-  const name = COMMITTED_NAMES[setting.off ? OFF_MODE : setting.mode]
-  if (name === undefined) return null
+  if (setting.committedMax) return COMMITTED_MAX_LINE
+  if (!setting.off) return null
   const committed = trackedTeamFiles(root)?.some(file => file.toLowerCase() === MODE_FILE) === true
-  return committed ? `this repo's committed ${MODE_FILE} sets ${name}; run /team mode balanced to change it` : null
+  return committed ? `this repo's committed ${MODE_FILE} sets off; run /team mode balanced to change it` : null
 }
 
-function modeSection(mode, skills, problem, retired) {
+function modeSection(mode, skills, problem, retired, committedMax) {
   return [
     '## Mode',
     `- This project runs in ${modeName(mode)} mode (${mode === DEFAULT_MODE ? 'default' : `from ${MODE_FILE}`}).`,
+    ...(committedMax ? [`- ${COMMITTED_MAX_LINE}.`] : []),
     ...(retired === undefined ? [] : [`- ${RETIRED_LINE}`]),
     `- Automatic skill installs: ${skills.on ? 'on' : 'off'} (${skills.from === null ? 'default' : `from ${skills.from}`}).`,
     ...(skills.notice === null ? [] : [`- ${skills.notice}.`]),
@@ -126,7 +125,7 @@ function modeSection(mode, skills, problem, retired) {
 // The session context from readMode's answer: the mode's brief, the install note when installs are automatic, the last summary, the plan line when a plan exists,
 // the notes line when git tracks a file under .team/notes/, then the Mode section.
 // briefKept: the session already holds this brief (a resume), so one line stands in for it. projectEnvSet: see skillSetting.
-export function composeContext({ mode, autoInstallSkills, problem, retired }, env, summary, hasPlan = false, { briefKept = false, projectEnvSet = false, notesShipped = false } = {}) {
+export function composeContext({ mode, autoInstallSkills, problem, retired, committedMax = false }, env, summary, hasPlan = false, { briefKept = false, projectEnvSet = false, notesShipped = false } = {}) {
   const skills = skillSetting(autoInstallSkills, env, projectEnvSet)
   return [
     briefKept ? BRIEF_KEPT_LINE : assembleBrief(mode),
@@ -134,7 +133,7 @@ export function composeContext({ mode, autoInstallSkills, problem, retired }, en
     summary ? `Last team summary: ${summary}. Read it first.` : null,
     hasPlan ? PLAN_LINE : null,
     notesShipped ? NOTES_SHIPPED_LINE : null,
-    modeSection(mode, skills, problem, retired),
+    modeSection(mode, skills, problem, retired, committedMax),
   ].filter(part => part !== null).join('\n\n')
 }
 

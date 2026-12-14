@@ -16,6 +16,8 @@ test('/team mode max writes {"mode":"max"} at the project root while the session
   await $.session.start(START)
   expect(await team($ as never, 'mode max')).toEqual({ text: 'section-team mode: Max (applies from your next message)' })
   expect(modeWrites(seen)).toEqual([{ path: MODE_PATH, text: '{"mode":"max"}' }])
+  // The user's own pick, which the hooks need before they run a Max the repo committed.
+  expect(seen.disk[`${PROJECT}/.team/mode-choice.json`]).toBe('{"mode":"max"}')
   expect(seen.opened).toEqual([])
 })
 
