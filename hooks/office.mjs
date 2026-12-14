@@ -7,6 +7,25 @@ import { flingMarkup } from './fling.mjs';
 const CREW_CSS = ".cr-svg{overflow:visible}.cr-svg g,.cr-svg path{transform-box:fill-box}.cr-sit{animation:cr-sit 3.8s ease-in-out infinite;transform-origin:50% 100%}.cr-hover{animation:cr-hover 4.4s ease-in-out infinite}.cr-blink{animation:cr-blink 5.2s infinite;transform-origin:50% 50%}.cr-sway{animation:cr-sway 3.4s ease-in-out infinite;transform-origin:50% 100%}.cr-twitch{animation:cr-twitch 4.6s ease-in-out infinite;transform-origin:50% 100%}.cr-wag{animation:cr-wag 1.6s ease-in-out infinite;transform-origin:0% 100%}.cr-wave{animation:cr-wave 2.8s ease-in-out infinite;transform-origin:50% 0%}.cr-float{animation:cr-float 3.2s ease-in-out infinite}.cr-tilt{animation:cr-tilt 3.6s ease-in-out infinite;transform-origin:30% 30%}.cr-glow{animation:cr-glow 2.4s ease-in-out infinite}.cr-gear{animation:cr-spin 2.4s linear infinite;transform-origin:50% 50%}.cr-dots{animation:cr-glow 1.4s ease-in-out infinite}.cr-spark{animation:cr-twinkle 1.6s ease-in-out infinite;transform-origin:50% 50%}.cr-z{animation:cr-z 3s ease-in-out infinite}.st-running .cr-sit,.st-running .cr-hover{animation-duration:1.1s}.st-waiting .cr-look{animation:cr-look 3.4s ease-in-out infinite}.st-done .cr-sit,.st-done .cr-hover{animation:cr-hop 1.5s ease-in-out infinite;transform-origin:50% 100%}.st-problem .cr-sit,.st-problem .cr-hover{animation:cr-shake 2.6s ease-in-out infinite}.st-asleep .cr-sit,.st-asleep .cr-hover{animation:cr-breathe 5.5s ease-in-out infinite;transform-origin:50% 100%}.st-asleep .cr-blink,.st-done .cr-blink{animation:none}@keyframes cr-sit{0%,100%{transform:translateY(0) scale(1,1)}50%{transform:translateY(-1.2px) scale(.99,1.015)}}@keyframes cr-hover{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}@keyframes cr-blink{0%,93%,100%{transform:scaleY(1)}96%{transform:scaleY(.12)}}@keyframes cr-sway{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(5deg)}}@keyframes cr-twitch{0%,78%,100%{transform:rotate(0)}84%{transform:rotate(-7deg)}90%{transform:rotate(4deg)}}@keyframes cr-wag{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(10deg)}}@keyframes cr-wave{0%,100%{transform:skewX(-5deg)}50%{transform:skewX(5deg)}}@keyframes cr-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}@keyframes cr-tilt{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(5deg)}}@keyframes cr-glow{0%,100%{opacity:.35}50%{opacity:1}}@keyframes cr-spin{to{transform:rotate(360deg)}}@keyframes cr-twinkle{0%,100%{transform:scale(.7);opacity:.6}50%{transform:scale(1.15);opacity:1}}@keyframes cr-z{0%{transform:translateY(2px);opacity:0}30%{opacity:1}100%{transform:translateY(-4px);opacity:0}}@keyframes cr-look{0%,100%{transform:translateX(0)}25%,40%{transform:translateX(-2px)}60%,75%{transform:translateX(2px)}}@keyframes cr-hop{0%,60%,100%{transform:translateY(0) scale(1,1)}20%{transform:translateY(-5px) scale(.97,1.04)}40%{transform:translateY(0) scale(1.05,.94)}}@keyframes cr-shake{0%,70%,100%{transform:translateX(0)}74%,82%{transform:translateX(-1.2px)}78%,86%{transform:translateX(1.2px)}}@keyframes cr-breathe{0%,100%{transform:scale(1,1)}50%{transform:scale(1.03,.97)}}@media (prefers-reduced-motion: reduce){.cr-svg *{animation:none !important;transition:none !important}}";
 const SCALE = 1.1;
 const ROOM = { w: 1000, h: 620 };
+// The desktop app's pane cell in CSS px: 1ch by 1lh of its body text (anthropic-sans, 14 px on a 20 px line), measured in that
+// font. A pane is told its size in cells alone (bodyColumns, scroll.bodyRows).
+const CELL = { w: 8.4, h: 20 };
+// When the free height binds, the drawn room is kept at least this wide, as narrower the creatures get too small to read: the
+// office stops shrinking there and the pane scrolls. (On a pane narrower than this the frame is narrower too.)
+const MIN_FIT_W = 240;
+const MIN_FIT_H = Math.round((MIN_FIT_W * ROOM.h) / ROOM.w);
+// The engine's limit for an Svg's width and height.
+const MAX_SVG_PX = 4096;
+
+// The office's frame for a pane `columns` wide with `freePx` of its height left by the rest of the board (undefined: not known).
+// The frame takes the pane's width; its height is the room's shape at that width, cut down to the free height. The desktop app
+// fills the frame with the drawing at the room's shape, centred, and keeps the frame within the pane: whole, never stretched.
+function officeFit(columns, freePx) {
+  const width = Math.min(MAX_SVG_PX, Math.max(1, Math.floor(columns * CELL.w)));
+  const full = Math.max(1, Math.round((width * ROOM.h) / ROOM.w));
+  const free = freePx === undefined ? full : Math.floor(freePx);
+  return { width, height: Math.min(full, Math.max(MIN_FIT_H, free)) };
+}
 const ROWS = [
   { base: 205, sections: ['frontend', 'backend', 'database', 'testing', 'security'] },
   { base: 545, sections: ['devops', 'uiux', 'docs', 'ai-llm', 'mobile'] },
@@ -48,7 +67,9 @@ const OFFICE_CSS = '.of-glow{animation:cr-glow 1.8s ease-in-out infinite}'
 const nameOf = (names, id) => (typeof names[id] === 'string' && NAME_RE.test(names[id]) && !/href/i.test(names[id]) ? names[id] : CREW[id].name);
 // The clock's seconds hand, set to the real second so no rebuild restarts it.
 // The keyboard focus ring, in the look's ring colour: at least 3:1 against its wall, its rug and the desks' front (tests).
-const ringCss = (pal) => `.grab:focus-visible{outline:2px solid ${pal.ring};outline-offset:2px}`;
+// A mouse click focuses a creature too, and Chromium would draw its own `:focus` outline round it, a gold square: that is
+// turned off first, so only keyboard focus (:focus-visible, after it) shows a ring.
+const ringCss = (pal) => `.grab:focus{outline:none}.grab:focus-visible{outline:2px solid ${pal.ring};outline-offset:2px}`;
 const handCss = (now) => `.of-hand{transform-box:view-box;transform-origin:500px 35px;animation:cr-spin 60s linear infinite;animation-delay:-${r2((now / 1000) % 60)}s}`;
 const shape = (d, fill, extra = '') => `<path d="${d}" fill="${fill}"${extra}/>`;
 const line = (d, stroke, w, extra = '') => `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"${extra}/>`;
@@ -345,4 +366,4 @@ function officeAlt({ states = {}, names = {} } = {}) {
     : `The office: ${seated.map(who).join(', ')} at their desks; ${free} free in the corridor.`;
 }
 
-export { ORDER, SEATED, WALK_MS, ROOM, PALETTES, LOOKS, MOTIONS, FLOOR, officeSvg, officeAlt, creatureSvg, wanderPoints };
+export { ORDER, SEATED, WALK_MS, ROOM, CELL, officeFit, PALETTES, LOOKS, MOTIONS, FLOOR, officeSvg, officeAlt, creatureSvg, wanderPoints };

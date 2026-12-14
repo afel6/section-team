@@ -9,7 +9,8 @@ import { applyLook, DEFAULT_LOOK, DEFAULT_MOTION, describeLook, lookFile, NO_HOM
 import type { OfficeLook } from './lib/look.mjs'
 import { parseReport, PREFIX } from './lib/report.mjs'
 import { codeOf, MODE_OPTIONS, modeHint, modeSummary, notAFolder, savedLine, saveFailedLine, unknownModeLine, unreadableModeFile } from './mode-lines.mjs'
-import { officeAlt, officeSvg, ORDER, ROOM } from './office.mjs'
+import { boardOffice, cardWidth } from './board-fit.mjs'
+import { officeAlt, officeSvg, ORDER } from './office.mjs'
 import { trackOffice } from './office-track.mjs'
 import { dashboardCards, HIDE_MS, parseStatus, statusDir, statusRecord } from './sessions-model.mjs'
 
@@ -31,14 +32,6 @@ const COLOR = { asleep: 'inactive', running: 'suggestion', waiting: 'warning', d
 // A chat waiting for you is lit like a waiting section, a working one like a running section, an idle one like a sleeping section.
 const CHAT_COLOR = { 'needs-you': COLOR.waiting, working: COLOR.running, idle: COLOR.asleep } as const
 const CHAT_PILL: Record<SessionState, string> = { 'needs-you': 'needs you', working: 'working', idle: 'idle' }
-// Three cards across a wide pane, two across a narrow one.
-const cardWidth = (columns: number) => Math.max(18, Math.floor(columns / (columns >= 90 ? 3 : 2)) - 1)
-// The office's size in CSS px: an Svg given none is drawn only about 300 px wide on desktop. A pane is told its width in columns
-// alone, so about 8 px a column, 240 px up to the room's own width, at the room's shape.
-const officeSize = (columns: number) => {
-  const width = Math.min(ROOM.w, Math.max(240, Math.round(columns * 8)))
-  return { width, height: Math.round((width * ROOM.h) / ROOM.w) }
-}
 const pad = (n: number) => String(n).padStart(2, '0')
 const today = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 
@@ -565,8 +558,13 @@ export const register: Register = on => {
     const data = await read($, board)
     // The terminal draws no Svg. Elsewhere the office, which shows the sleeping builders too, takes the asleep line's place.
     const office = Svg === undefined || e.surface === 'terminal' ? undefined : data.office
-    const picture = Svg !== undefined && office ? <Svg key="office" source={office.source} alt={office.alt} {...officeSize(e.props.bodyColumns ?? 80)} isInteractive /> : null
-    const width = cardWidth(e.props.bodyColumns ?? 80)
+    const columns = e.props.bodyColumns ?? 80
+    // Sections nobody woke are one line, not a card each; a heading is drawn only when it has a card under it.
+    const awake = data.cards.filter(c => c.state !== 'asleep')
+    // The office takes the pane's width and the height the rest leaves; the pane's resize draws the board again.
+    const fit = boardOffice(columns, e.props.scroll?.bodyRows, data.teamLine, awake)
+    const picture = Svg !== undefined && office ? <Svg key="office" source={office.source} alt={office.alt} {...fit} isInteractive /> : null
+    const width = cardWidth(columns)
     const card = (c: BoardCard) => (
       <Box key={`card-${c.id}`} width={width} flexDirection="column" paddingX={1} borderStyle={c.kind === 'advisor' ? 'dashed' : 'round'} borderColor={COLOR[c.state]}>
         {/* A board stored by an earlier version has no names on its cards: the header falls back to the id until the next tick. */}
@@ -577,8 +575,6 @@ export const register: Register = on => {
       </Box>
     )
     const counts = `${data.counts.active} active · ${data.counts.done} done · ${data.counts.problem} problem`
-    // Sections nobody woke are one line, not a card each; a heading is drawn only when it has a card under it.
-    const awake = data.cards.filter(c => c.state !== 'asleep')
     const asleep = data.cards.length - awake.length
     const group = (title: string, kind: BoardCard['kind']) => {
       const cards = awake.filter(c => c.kind === kind)
