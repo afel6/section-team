@@ -59,7 +59,9 @@ test('the README opens with the cost and the gain, and the results doc keeps the
   const results = read(RESULTS_DOC)
   for (const text of [readme, results]) assert.ok(!STALE_COST_MULTIPLE.test(text), 'no stale 3.6 multiple')
   const quickstart = readme.split('\n## Quickstart\n')[1].split('\n## ')[0]
-  assertIncludes(quickstart, ['about 7× your normal Claude Code usage in Balanced', 'in Max, about 10×, measured on 0.3.0+ rounds; 0.6.0 changes Max only in trust text and the model alias, not re-measured', 'blind judges scored the plugin\'s code higher, the largest part (42-44% in the mode round) for bigger test suites', '/plugin install section-team --marketplace afel6/section-team', '/team mode off', 'claude plugin disable section-team@section-team', 'claude plugin uninstall section-team@section-team'], 'Quickstart')
+  assertIncludes(quickstart, ['about 7× your normal Claude Code usage in Balanced', '/plugin install section-team --marketplace afel6/section-team', '/team mode off', 'claude plugin disable section-team@section-team', 'claude plugin uninstall section-team@section-team'], 'Quickstart')
+  const costValue = readme.split('\n## Cost and value\n')[1].split('\n## ')[0]
+  assertIncludes(costValue, ['about 7× your normal Claude Code usage in Balanced', 'in Max, about 10× on 0.3.0-era rounds (up to 13.0× on the platform-sized p1 task), not re-measured for 0.6.0, which changes Max too (its default rules now yield to project rules, builders carry a safety rule, and the supervisor asks before MCP writes and blocked commands', 'blind judges scored the plugin\'s code higher, the largest part (42-44% in the mode round) for bigger test suites'], 'Cost and value')
   assertIncludes(readme, ['Lean, the third, was removed in 0.3.0', '| Picker label | Usage behind the label | Reviewer gate |'], 'README')
   const needles = ['about 2.2 to 5.2 times', 'about 7.5 to 9.7 times in Max', 'section-team (round 17)', 'with tests the largest part of the gap (42 to 44% in the mode round)', 'depending on the tasks and the setup', 'mode round only', 'Lean 4.5, Balanced 7.0 and Max 13.4 times plain Claude Code', "plugin off, author's setup"]
   assertIncludes(results, needles, 'results doc')
@@ -78,8 +80,8 @@ test('the long-sessions doc says the docs section and final review apply in ever
 
 test('the README points to the long-sessions doc, which keeps the Platform readiness text', () => {
   const readme = read('README.md')
-  assertIncludes(section(readme, 'Platform readiness (0.2.3)'), ['[docs/long-sessions.md](docs/long-sessions.md)'], 'README pointer')
-  assert.ok(section(readme, 'Platform readiness (0.2.3)').trim().split('\n').length <= 2, 'the pointer is short')
+  assertIncludes(section(readme, 'Long sessions'), ['[docs/long-sessions.md](docs/long-sessions.md)'], 'README pointer')
+  assert.ok(section(readme, 'Long sessions').trim().split('\n').length <= 2, 'the pointer is short')
   assert.ok(!readme.includes('**Context guard.**'), 'the details left the README')
   assert.ok(read(LONG_DOC).includes('\n## Platform readiness (0.2.3)\n'), 'heading kept in the doc')
 })
@@ -198,7 +200,7 @@ test('the README records round fx: the Balanced test-gap fix missed its bar and 
 })
 
 test('the README Modes section keeps the p1 and h7 cost ranges, and labels Max on platform work as reported only', () => {
-  const modes = read('README.md').split('\n## Modes\n')[1].split('\n## ')[0]
+  const modes = howSection('Modes bullets, in full')
   assertIncludes(modes, [
     'in rounds tg to ph Balanced cost 3.4 to 6.0 times and Max 8.4 to 13.0 times solo',
     'Reported only: on hq (2 runs) Max ranked first; in the published p1 data Max led Balanced by 0 to +0.75 at 1.4 to 2.7× its cost and scored below it in pr and tf.',
@@ -214,13 +216,13 @@ test('the results doc links every published round with its recompute command, an
   ], 'results doc')
   assert.ok(!results.includes('raw data not published'), 'every round in the doc now has its raw data')
   const readme = read('README.md')
-  assertIncludes(readme, ['[`bench/data/p1/`](bench/data/p1/)', '[`bench/data/hq/`](bench/data/hq/)', '[`bench/data/fx/`](bench/data/fx/)', 'shares a requirement word for word with p1'], 'README')
+  assertIncludes(howSection('Earlier rounds and baselines'), ['[`bench/data/p1/`](bench/data/p1/)', '[`bench/data/hq/`](bench/data/hq/)', '[`bench/data/fx/`](bench/data/fx/)', 'shares a requirement word for word with p1'], 'how-it-works earlier rounds (moved from the README)')
   assert.ok(!readme.includes('raw data not published'), 'README: every listed round has its raw data')
 })
 
 // Round tg: the second Max final review reads the code instead of probing again, and slices that share nothing are built side by side.
 test('the docs say the second Max final review reads the code, and slices that share nothing are built side by side', () => {
-  assert.ok(read('README.md').includes("(the second is not shown the first's REPORT; it reads the code against the spec instead of probing again)"), 'README Max row')
+  assert.ok(read(HOW_DOC).includes("(the second is not shown the first's REPORT; it reads the code against the spec instead of probing again)"), 'how-it-works Max paragraph (moved from the README)')
   const doc = read(LONG_DOC)
   assert.ok(doc.includes('then builds one slice at a time, or slices that share nothing side by side, with a whole-stack check after each'), 'long-sessions doc')
   assert.ok(!doc.includes('then builds one slice at a time with a whole-stack check after each'), 'old foundation line')
@@ -238,9 +240,9 @@ test('the long-sessions doc says the guard refuses only finished heads, and what
 
 // Real use, 2026-11-11: one process took all the memory of the machine three times; the plugin's guard stops such a run.
 test('the README describes the memory guard under Use: what it stops, the limit, the variable, the log, the default and how to turn it off', () => {
-  const use = read('README.md').split('\n## Use\n')[1].split('\n## ')[0]
-  const guard = use.split('**Memory guard (opt-in).**')[1]?.split('\n')[0]
-  assert.ok(guard, 'no Memory guard entry under Use')
+  const guard = howSection('Memory guard (opt-in)').split('**Memory guard (opt-in).**')[1]?.split('\n')[0]
+  assert.ok(guard, 'no Memory guard entry in how-it-works (moved from the README Use section)')
+  assert.ok(section(read('README.md'), 'Use').includes('**Memory guard (opt-in).**'), 'README keeps a pointer')
   assertIncludes(guard, [
     'every 5 seconds', "the session's MCP servers", '`SECTION_TEAM_MEMORY_LIMIT_MB`', 'for example `12288` on a 16 GB machine', '`0` or a value that is not a whole number keeps it off',
     '`.team/tmp/memory-guard.log`', 'It is off by default on every platform',
@@ -258,7 +260,7 @@ test('CONTRIBUTING makes no claim, explains --plugin-ref and lists the foundatio
 })
 
 test('the README describes the office, walks, names and where names are saved', () => {
-  const board = read('README.md').split('\n## Team Board\n')[1].split('\n## ')[0]
+  const board = read('README.md').split('\n## Team Board\n')[1].split('\n## ')[0] + howSection('README bullets shortened')
   assertIncludes(board, [
     '/team name <section> <name>', '`/team name <section>` gives back its default name', 'names.json', 'walks', 'strolls', 'advisors',
     'The terminal keeps the text board.',
@@ -286,17 +288,19 @@ test('the README says how to turn the team off in one project, and that it appli
 // The text under one ## heading of a markdown file, up to the next ## heading.
 const section = (text, heading) => text.split(`\n## ${heading}\n`)[1]?.split('\n## ')[0] ?? ''
 
+const howSection = heading => section(read(HOW_DOC), heading)
 // The value a source file gives a constant, read as text so the test runs no hook.
 const sourceConst = (path, name) => read(path).match(new RegExp(`const ${name} = (.*)`))?.[1]
 
 test('the Quickstart says what you get without overstating it, with the wall time', () => {
   const readme = read('README.md')
-  const quickstart = section(readme, 'Quickstart')
+  const quickstart = section(readme, 'Cost and value')
   assertIncludes(quickstart, [
     'No meaningful correctness gain has been measured: hidden tests tied in most rounds, the plugin passed fewer in the first three p1 rounds, and at most 2 more of 148 on one hq task (2 runs).',
     "On seeded near-miss bugs (mode round) its suites caught about as many as solo's: 21 and 19 against 20 of 24 on h6, and all 18 on h5",
     'Max took 6 to 12× the wall time in earlier rounds.',
-  ], 'Quickstart')
+  ], 'Cost and value')
+  assert.ok(section(readme, 'Quickstart').includes('no meaningful correctness gain has been measured'), 'Quickstart says it too')
   for (const old of ['never came out ahead', 'mostly tests', 'mostly for its tests']) assert.ok(!readme.includes(old), `old sentence: ${old}`)
 })
 
@@ -371,12 +375,12 @@ test('the README says project settings that set the install switch, HOME or USER
 
 test('the README says a .team/ plan or last summary git does not ignore is not pointed to', () => {
   assert.ok(sourceConst('hooks/session-start.mjs', 'TEAM_UNIGNORED_LINE').includes('the project is not in git; its plan and last summary were not loaded as instructions'))
-  assert.ok(section(read('README.md'), 'Use').includes(
+  assert.ok(howSection('Modes bullets, in full').includes(
     'In a project outside git, or one whose `.team/` git does not ignore or tracks (as with `.team/keep-in-git`), session start does not point the supervisor to `.team/notes/plan.md` or the last summary; one line tells you so.'))
 })
 
 test('the README describes the hooks as they are now: notices instead of silent allows, refused advisor writes, SIGTERM first, redaction, the slow off poll', () => {
-  const readme = read('README.md')
+  const readme = read('README.md') + howSection('Memory guard (opt-in)') + howSection('What changes in your sessions, in full')
   const grace = Number(sourceConst('hooks/memory-guard.mjs', 'KILL_GRACE_MS')) / 1000
   assert.equal(sourceConst('hooks/register.tsx', 'OFF_POLL_MS'), '10 * 1000')
   assertIncludes(readme, [
@@ -392,13 +396,13 @@ test('the README describes the hooks as they are now: notices instead of silent 
 
 test('the README says only the saved long message is redacted, not REPORTs or the supervisor summary', () => {
   for (const hook of ['hooks/subagent-stop.mjs', 'hooks/stop.mjs']) assert.ok(!read(hook).includes('redact'), `${hook} saves its text as written`)
-  const files = read('README.md').split('\n').find(line => line.startsWith('- **Files in each git repo.**')) ?? ''
+  const files = howSection('What changes in your sessions, in full').split('\n').find(line => line.startsWith('- **Files in each git repo.**')) ?? ''
   assert.ok(files.includes("every section REPORT and the supervisor's summary as written, and any message you send of 3000 characters or more with recognised secrets replaced by `[redacted]`"), 'Files line')
   assert.ok(!files.includes("the supervisor's summary, and any message of 3000 characters or more, with recognised secrets"), 'old sentence calls every saved file redacted')
 })
 
 test('the README says an off project saves no report where git does not ignore .team/, and names a committed Max or off mode file', () => {
-  assertIncludes(section(read('README.md'), 'Modes'), [
+  assertIncludes(howSection('Modes bullets, in full'), [
     'only where git ignores `.team/`; elsewhere nothing is saved and one line says so',
     'A committed `.team/mode.json` that sets Max or off is named in one line at session start.',
   ], 'Modes')
@@ -421,7 +425,7 @@ test('the held-out and p1 baselines are labelled the author\'s setup, with revie
   const p1 = soloReviewerRuns(P1_ROUNDS)
   const heldout = soloReviewerRuns(['bench/data/heldout'])
   assert.equal(soloReviewerRuns(['bench/data/modes']).split(' of ')[0], '0', 'the clean mode round spawned none')
-  assertIncludes(section(readme, 'Results'), [
+  assertIncludes(howSection('Earlier rounds and baselines'), [
     BASELINE, `${heldout} held-out solo runs and ${p1} solo runs in \`bench/data/p1/\` spawned the author's code-reviewer or security-reviewer agent`,
     'Only the mode round (on a clean machine) and round nx (on a clean profile) used plain Claude Code.', 'For rounds hq, fx, py and ph the machine setup was not recorded',
   ], 'README Results')
@@ -446,7 +450,7 @@ test('the hq paragraph does not call round hq pre-registered', () => {
   const hq = read(RESULTS_DOC).split('\n').filter(line => line.includes('(hq, 2026-11-19)') || line.startsWith('Met: Max scored at least'))
   assert.equal(hq.length, 2, 'the hq paragraphs')
   for (const line of hq) assert.ok(!line.replaceAll('not publicly pre-registered', '').includes('pre-registered'), line.slice(0, 60))
-  const bullet = read('README.md').split('\n').find(line => line.startsWith('- **Round hq'))
+  const bullet = read(HOW_DOC).split('\n').find(line => line.startsWith('- **Round hq'))
   assert.ok(bullet && !bullet.includes('pre-registered'), 'README hq bullet')
 })
 
@@ -456,7 +460,7 @@ test('the README says Max is the pick for platform work only as a labelled repor
 })
 
 test('the README p1 bullet gives the judged ranges, the unjudged round and the versions', () => {
-  assertIncludes(section(read('README.md'), 'Results'), [
+  assertIncludes(howSection('Earlier rounds and baselines') + section(read('README.md'), 'Results'), [
     "Balanced judged 1.0 to 1.75 above solo on Codex at 3.4 to 5.6× (judged rounds; py's 6.0× was never judged); Max 6.1 to 13.0×.",
     'Round pr ran 0.2.3, so eleven of the twelve published p1 rounds are 0.3.0 or later.',
     'in round tj\'s official scoring', '[`bench/data/ph/`](bench/data/ph/)', '[`bench/data/py/`](bench/data/py/)',
@@ -531,7 +535,7 @@ test('the how-it-works doc keeps the README details it took, and the README poin
     'Balanced is above the 8.60 scale ceiling', "the handback gate uses the new mode's pass mark at once", 'A change to `autoInstallSkills` applies from the next session.',
     'and prompts are not saved or checked', '(for example, its input names no project folder)', 'then on the two single-area tasks alone',
     '- `npm test` — hook logic (node:test)', '- `node scripts/gen-agents.mjs --check` — agent files match the roster',
-    'a fresh-profile run of the marketplace install, disable and uninstall has not been recorded yet',
+    'On 2026-12-14, on Windows 11 with Claude Code 2.1.335, a clean config directory (`CLAUDE_CONFIG_DIR`)', '`claude plugin list --json` showed section-team@section-team at 0.6.0, enabled, with no errors', '`claude plugin disable` turned it off (`enabled: false`), `enable` turned it back on, and `uninstall` removed it from the list',
     "its notes are not your approved decisions until you confirm them",
     'The coder and the reviewer carry the same safety rule.', 'on one Windows laptop',
   ], 'how-it-works doc')
@@ -580,7 +584,7 @@ test('the README memory guard line gives the floor, the project veto and the Win
   const floor = sourceConst('hooks/lib/memory-guard.mjs', 'LIMIT_FLOOR_MB')
   assert.equal(floor, '1024')
   assert.ok(read('hooks/memory-guard.mjs').includes('On Windows every signal ends the process at once'), 'the runner says why SIGTERM is enough there')
-  const guard = section(read('README.md'), 'Use').split('**Memory guard (opt-in).**')[1]?.split('\n')[0] ?? ''
+  const guard = howSection('Memory guard (opt-in)').split('**Memory guard (opt-in).**')[1]?.split('\n')[0] ?? ''
   assertIncludes(guard, [
     `and 1 to ${floor - 1} runs as ${floor} MB, with one line`,
     'Project `.claude` settings that set the limit, `HOME` or `USERPROFILE` keep the guard off, one line per session.',
@@ -696,7 +700,7 @@ test('the data README describes the nx folder as it exists: a recompute script, 
 })
 
 test('the README tells how to paint the office yellow and fling the creatures', () => {
-  const board = read('README.md').split('\n## Team Board\n')[1].split('\n## ')[0]
+  const board = read('README.md').split('\n## Team Board\n')[1].split('\n## ')[0] + howSection('README bullets shortened')
   assertIncludes(board, ['/team office yellow', '/team office night', 'office.json', 'squish', 'fling'], 'Team Board section')
-  assertIncludes(read('README.md'), ['`~/.claude/section-team/office.json`'], 'README')
+  assertIncludes(howSection('README bullets shortened'), ['`~/.claude/section-team/office.json`'], 'how-it-works (moved from the README Team Board)')
 })

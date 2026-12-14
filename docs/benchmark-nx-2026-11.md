@@ -128,18 +128,34 @@ How to read the bars:
 - **On h9 and h10** L1 did not fire, so team (rc.1) is the closest measured build.
 - **The overall cost rows include h8's L1 arm**, so they do not describe 0.6.0 either: team 7.26× solo with the tiers weighted equally (5.97× over all runs), and 0.87× (0.84×) base.
   - An estimate (not a measurement) takes h8 from base and h9 and h10 from team: $1.11 + $1.86 + $10.42 = $13.39 per set of three tasks, 7.48× solo's $1.79.
-- What changed in the behaviour files between the measured commit and the release branch, at `next/0.6.0` = `9e76662`:
+- What changed in the behaviour and hook files between the measured commit v0.6.0-rc.1 and the release head, taken at `cb750f5` (the docs commits that follow it touch none of these folders):
 
   ```text
-  $ git diff --stat v0.6.0-rc.1 next/0.6.0 -- agents brief hooks skills scripts
+  $ git diff --stat v0.6.0-rc.1 HEAD -- agents brief hooks skills scripts
    brief/gate-balanced.md       |  1 -
    brief/tiers-balanced.md      |  2 +-
-   scripts/gen-agents.mjs       | 57 +++++++++-----------------------------------
-   skills/direct-build/SKILL.md | 21 ----------------
-   4 files changed, 12 insertions(+), 69 deletions(-)
+   hooks/board-model.d.mts      | 27 ++++++++++++++
+   hooks/fling.mjs              | 68 ++++++++++++++++++++++++++++++++++++
+   hooks/lib/frames.d.mts       |  2 ++
+   hooks/lib/look.d.mts         |  9 +++++
+   hooks/lib/look.mjs           | 33 ++++++++++++++++++
+   hooks/lib/mode.d.mts         | 24 +++++++++++++
+   hooks/lib/mode.mjs           |  7 ++--
+   hooks/lib/names.d.mts        | 12 +++++++
+   hooks/lib/report.d.mts       | 18 ++++++++++
+   hooks/mode-lines.d.mts       | 11 ++++++
+   hooks/office-track.d.mts     |  5 +++
+   hooks/office-track.mjs       |  8 ++---
+   hooks/office.d.mts           |  8 +++++
+   hooks/office.mjs             | 51 +++++++++++++++++----------
+   hooks/register.tsx           | 83 ++++++++++++++++++++++++++++++++++----------
+   hooks/sessions-model.d.mts   |  8 +++++
+   scripts/gen-agents.mjs       | 57 ++++++------------------------
+   skills/direct-build/SKILL.md | 21 -----------
+   20 files changed, 343 insertions(+), 112 deletions(-)
   ```
 
-  At release this will be refreshed against the v0.6.0 tag with `git diff --stat v0.6.0-rc.1 v0.6.0 -- agents brief hooks skills scripts`.
+  It covers the revert of the direct tier (the two `brief/` files, `skills/direct-build/SKILL.md` and `scripts/gen-agents.mjs`), the Team Board's office and fling (`hooks/office*.mjs`, `hooks/fling.mjs`, `hooks/lib/look.mjs`, `hooks/register.tsx`), the type declarations (`*.d.mts`) added for `claude plugin validate --strict`, and the mode label (`hooks/lib/mode.mjs`).
 
 ## Results
 

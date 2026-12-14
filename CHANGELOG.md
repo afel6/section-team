@@ -4,6 +4,13 @@ Each release's full notes are on the [GitHub releases page](https://github.com/a
 
 ## 0.6.0 (2026-12-14)
 
+**Upgrading from 0.5.1**
+- The roster resets: 0.6.0 ships an empty roster, so run `node "<plugin root>/scripts/assign-skill.mjs" --reapply` to restore the per-user skill assignments you saved.
+- The `opus` alias that sections and the reviewer use maps by provider: Opus 5.5 on the Anthropic API (since Claude Code 2.1.280), Opus 4.6 on Foundry; Bedrock and Vertex are untested.
+- The Balanced label moves from about 5× to about 7×. That is a re-measurement (round nx), not a price rise.
+- `main` carried unversioned changes after 0.5.1 (the yellow office, and the author's personal skill roster, which 0.6.0 removes) while `plugin.json` still said 0.5.1.
+- Release tags now follow `claude plugin tag`: `section-team--v<version>`, starting with `section-team--v0.6.0`. Earlier tags stay `v0.x.y`.
+
 **Balanced direct tier (reverted: missed bar Q1)**
 - The release candidate v0.6.0-rc.1 let Balanced's supervisor do a direct job itself (a question, a read, or a fix of about 30 lines or less of non-test code that adds no feature), and, when it changed behaviour, wrote a failing test first and had the reviewer grade it, instead of waking a section. Round nx measured rc.1 against v0.5.1 on h8, a small fix task, with 5 runs per setup and Codex as the one blind judge. It met its cost bar C1 at 0.65× v0.5.1's cost ($0.72 against $1.11 per run) and missed its quality bar Q1: rc.1 − v0.5.1 was -0.38 on Codex's five-dimension mean, 95% CI [-1.67, +0.91] over 5 groups, where the bar was at least -0.25. H1, T1 and the validity checks V1 to V6 were met. The keep rule pre-registered in tag `nx-freeze` reverts the tier on a missed bar, so 0.6.0 ships without it: every job goes to a section, as in 0.5.1. No round measured the exact 0.6.0 build. Details: [docs/benchmark-nx-2026-11.md](docs/benchmark-nx-2026-11.md).
 
@@ -49,6 +56,9 @@ Each release's full notes are on the [GitHub releases page](https://github.com/a
 - Raw data of rounds hq, fx, py and ph is published, with recompute scripts.
 - Round fx's tasks f1 to f3 and their hidden tests are published.
 - The harness can run a base arm at its own ref, pins the profile, the Claude Code version and the memory limit per batch, and checks the clean profile and the instruction files above the runs folder.
+
+**Known issue**
+- In multi-area work the supervisor can pass final-review fixes on without having them graded again. It was seen in 2 of the 4 plugin runs on round nx's multi-area task h10 (v0.5.1 and rc.1): testing handed back a failing grade (7 of 10) with no fix round, and the supervisor passed the fixes on and marked the final review done. The rule in `brief/core.md` ("only failing fix lists go to the builders") leaves open who grades the fixes. A fix is on the 0.6.1 list.
 
 **Changed after the measured commit v0.6.0-rc.1**
 

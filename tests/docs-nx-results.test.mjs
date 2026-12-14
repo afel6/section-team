@@ -66,7 +66,7 @@ test('the results doc states the revert, the disclosures and the limits, and mak
   const doc = read(DOC)
   for (const needle of [
     '7dd5bf3', '9e76662', 'L1 missed its quality bar', 'written by Claude agents', '0.92×', '0.93×',
-    'No round measured', 'git diff --stat v0.6.0-rc.1 v0.6.0 -- agents brief hooks skills scripts',
+    'No round measured', 'git diff --stat v0.6.0-rc.1 HEAD -- agents brief hooks skills scripts',
     'one judge', 'EPERM', '$66.21', '$55', 'not faithful', 'false positive', 'process listing', 'confounded',
     '[-1.67, +0.91]', '5 groups', 'reported',
   ]) assert.ok(doc.includes(needle), `missing ${needle}`)

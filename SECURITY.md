@@ -2,6 +2,10 @@
 
 section-team runs hooks on every prompt and on every Write, Edit, MultiEdit, NotebookEdit, Bash, PowerShell, Agent, SubagentHandback and SendMessage call in every session, can stop processes (the opt-in memory guard), and can install third-party skills into `~/.claude/skills` (through `section-team:add-skill`). Please report a problem in any of these privately.
 
+## What runs
+- Five hooks run in every session, in every project: SessionStart, UserPromptSubmit, PreToolUse, SubagentStop and Stop (the lines above name the calls they act on).
+- The Team Board is a Claude Code Mods module (an early-access API). It reads every prompt (the first 80 characters of your latest request, with recognised secrets replaced by `[redacted]`, go to a status file) and writes one status file per chat under `~/.claude/section-team/sessions/`.
+
 ## Report a vulnerability
 - Private vulnerability reporting: enabled (checked 2026-12-14). Report through this repository's private advisory form: https://github.com/afel6/section-team/security/advisories/new.
 - Do not put any detail of a vulnerability in a public issue, pull request or discussion.
@@ -25,7 +29,12 @@ Only the latest release gets fixes.
 - The memory guard stops processes by the session's process tree: anything the session started that goes over the limit, the session's MCP servers included.
 - `bench/` ships in the plugin, because the marketplace installs the whole repository; it runs only when you start it by hand.
 - A project's `.claude/settings.json` can add hooks, and its `env` can repoint the `opus` alias (`ANTHROPIC_DEFAULT_OPUS_MODEL`) for every section head. The plugin's check of project settings covers only the install switch (`SECTION_TEAM_AUTO_INSTALL_SKILLS`), the memory limit (`SECTION_TEAM_MEMORY_LIMIT_MB`) and `HOME` or `USERPROFILE`, in the session's folder, its checkout's top folder (a linked worktree's own) and the main checkout.
-- Every push to `main` ships, because the marketplace serves the repository as it is on `main`; so `main` moves only at releases.
+- Every push to `main` ships, because the marketplace serves the repository as it is on `main`, with no pinned ref; so `main` moves only at releases.
+- `.team/` and `.claude/agent-memory-local/` sit in the project tree and are kept out of git only through `.git/info/exclude`. `npm publish`, `docker build` (`COPY . .`), zip exports and cloud sync ignore that file: add both folders to `.dockerignore` and `.npmignore`. Saved prompts (3000 characters or more), REPORTs and memory are never pruned automatically, and prompt redaction covers common secret shapes only.
+- The builders' rule against push, force-push, deploy and destructive git is a prompt instruction; no hook enforces it. Deny rules in `~/.claude/settings.json` do ([how, and their limits](docs/how-it-works.md#enforce-the-no-push-rule-yourself)). The same goes for the supervisor's question before a skill install: it is an instruction, backed by Claude Code's own permission prompts.
+- Sections preload or name skills and helper agents the plugin does not ship (`tdd-workflow`, `web-design-guidelines`, `frontend-design:frontend-design`, `code-reviewer`, `tdd-guide` and others; the lists are in `scripts/gen-agents.mjs`). Whatever you, another plugin or a cloned repo installs under those names is what gets loaded, so a squatted name is a way in.
+- The reviewer gate, the context guard and the report saver read Claude Code's subagent transcript layout, which is not a documented interface, so a Claude Code update can weaken them.
+- In 0.6.0 an advisor may use only the section-team scout as a helper.
 
 ## Out of scope
 - What a model chooses to do inside the permissions you gave Claude Code; the plugin's review steps reduce this risk but do not remove it.

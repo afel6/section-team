@@ -30,7 +30,7 @@ const runsPerSetup = task => summary.filter(run => run.cond === 'team-nx' && run
 const BALANCED = Math.round(c.equal.teamSolo)
 const ESTIMATE = r2((c.h8.base + c.h9.team + c.h10.team) / c.equal.solo)
 const baseSolo = task => r2(q[task].base - q[task].solo)
-const MAX_LABEL = 'about 10×, measured on 0.3.0+ rounds; 0.6.0 changes max only in trust text and the model alias, not re-measured'
+const MAX_LABEL = 'about 10× on 0.3.0-era rounds (up to 13.0× on the platform-sized p1 task), not re-measured for 0.6.0, which changes max too'
 
 const assertIncludes = (text, needles, label) => {
   for (const needle of needles) assert.ok(text.includes(needle), `${label} missing ${needle}`)
@@ -51,16 +51,17 @@ test('the bars file agrees with the recompute output on the figures the README t
   }
 })
 
-test('the Quickstart gives round nx cost, wall time and Codex gaps, naming the build behind each', () => {
-  const quick = section('Quickstart')
+test('Cost and value gives round nx cost, wall time and Codex gaps, naming the build behind each; the Quickstart keeps the Balanced multiple', () => {
+  assert.ok(section('Quickstart').includes(`about ${BALANCED}× your normal Claude Code usage in Balanced`), 'Quickstart Balanced multiple')
+  const quick = section('Cost and value')
   assertIncludes(quick, [
     `about ${BALANCED}× your normal Claude Code usage in Balanced`,
     `In round nx (${runsPerSetup('h8')}, ${runsPerSetup('h9')} and ${runsPerSetup('h10')} runs per setup) Balanced cost ${times(c.h8.baseSolo)} plain Claude Code on a small fix (v0.5.1, nearest to 0.6.0 there), ${times(c.h9.teamSolo)} on a single-area task and ${times(c.h10.teamSolo)} on a multi-area one (v0.6.0-rc.1), at ${times(w.h8.baseSolo)}, ${times(w.h9.teamSolo)} and ${times(w.h10.teamSolo)} the wall time (reported, no bar;`,
     `In round nx one judge, Codex, put Balanced ${signed(baseSolo('h8'))} over plain Claude Code on the small fix (v0.5.1, ${q.h8.groups} groups) and ${signed(q.h9.teamSolo)} on the single-area task (v0.6.0-rc.1, ${q.h9.groups} groups), reported with no pre-set bar.`,
-  ], 'Quickstart')
-  assert.ok(quick.toLowerCase().includes(MAX_LABEL), 'Quickstart Max label')
+  ], 'Cost and value')
+  assert.ok(quick.toLowerCase().includes(MAX_LABEL), 'Cost and value Max label')
   // h10's 2 groups each hold a run the mode check flagged, so its quality gaps are not quoted (docs/launch-copy.md).
-  assert.ok(!quick.includes(signed(q.h10.teamSolo)), 'no h10 quality gap in the Quickstart')
+  assert.ok(!quick.includes(signed(q.h10.teamSolo)), 'no h10 quality gap in Cost and value')
 })
 
 test('the Results round nx paragraph names the setups, the judge, the bars, the revert and the unmeasured release', () => {
