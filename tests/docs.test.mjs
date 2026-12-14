@@ -200,7 +200,7 @@ test('the README records round fx: the Balanced test-gap fix missed its bar and 
 })
 
 test('the README Modes section keeps the p1 and h7 cost ranges, and labels Max on platform work as reported only', () => {
-  const modes = howSection('Modes bullets, in full')
+  const modes = howSection('Modes in detail')
   assertIncludes(modes, [
     'in rounds tg to ph Balanced cost 3.4 to 6.0 times and Max 8.4 to 13.0 times solo',
     'Reported only: on hq (2 runs) Max ranked first; in the published p1 data Max led Balanced by 0 to +0.75 at 1.4 to 2.7× its cost and scored below it in pr and tf.',
@@ -216,7 +216,7 @@ test('the results doc links every published round with its recompute command, an
   ], 'results doc')
   assert.ok(!results.includes('raw data not published'), 'every round in the doc now has its raw data')
   const readme = read('README.md')
-  assertIncludes(howSection('Earlier rounds and baselines'), ['[`bench/data/p1/`](bench/data/p1/)', '[`bench/data/hq/`](bench/data/hq/)', '[`bench/data/fx/`](bench/data/fx/)', 'shares a requirement word for word with p1'], 'how-it-works earlier rounds (moved from the README)')
+  assertIncludes(howSection('Earlier rounds and baselines'), ['[`bench/data/p1/`](../bench/data/p1/)', '[`bench/data/hq/`](../bench/data/hq/)', '[`bench/data/fx/`](../bench/data/fx/)', 'shares a requirement word for word with p1'], 'how-it-works earlier rounds (moved from the README)')
   assert.ok(!readme.includes('raw data not published'), 'README: every listed round has its raw data')
 })
 
@@ -260,7 +260,7 @@ test('CONTRIBUTING makes no claim, explains --plugin-ref and lists the foundatio
 })
 
 test('the README describes the office, walks, names and where names are saved', () => {
-  const board = read('README.md').split('\n## Team Board\n')[1].split('\n## ')[0] + howSection('README bullets shortened')
+  const board = read('README.md').split('\n## Team Board\n')[1].split('\n## ')[0] + howSection('Team Board')
   assertIncludes(board, [
     '/team name <section> <name>', '`/team name <section>` gives back its default name', 'names.json', 'walks', 'strolls', 'advisors',
     'The terminal keeps the text board.',
@@ -281,7 +281,7 @@ test('the README lists every MCP grant in the agent files, and says no section g
 })
 
 test('the README says how to turn the team off in one project, and that it applies from the next session', () => {
-  const modes = read('README.md').split('\n## Modes\n')[1].split('\n## ')[0]
+  const modes = section(read('README.md'), 'Install')
   assertIncludes(modes, ['**Turn it off in one project:**', '`/team mode off`', '`{"mode": "off"}`', 'applies from your next session', 'no brief'], 'Modes section')
 })
 
@@ -297,9 +297,9 @@ test('the Quickstart says what you get without overstating it, with the wall tim
   const quickstart = section(readme, 'Cost and value')
   assertIncludes(quickstart, [
     'No meaningful correctness gain has been measured: hidden tests tied in most rounds, the plugin passed fewer in the first three p1 rounds, and at most 2 more of 148 on one hq task (2 runs).',
-    "On seeded near-miss bugs (mode round) its suites caught about as many as solo's: 21 and 19 against 20 of 24 on h6, and all 18 on h5",
     'Max took 6 to 12× the wall time in earlier rounds.',
   ], 'Cost and value')
+  assertIncludes(howSection('Modes in detail'), ["On seeded near-miss bugs in the mode round, the plugin's own suites caught about as many as solo's: 21 and 19 against 20 of 24 on h6, and all 18 on h5"], 'how-it-works Modes in detail (moved from the README)')
   assert.ok(section(readme, 'Quickstart').includes('no meaningful correctness gain has been measured'), 'Quickstart says it too')
   for (const old of ['never came out ahead', 'mostly tests', 'mostly for its tests']) assert.ok(!readme.includes(old), `old sentence: ${old}`)
 })
@@ -330,8 +330,10 @@ test('What changes says sections skip the global CLAUDE.md, counted from the age
   assert.equal(omitting.length, files.length, 'every agent file omits the global CLAUDE.md')
   assert.ok(sourceConst('scripts/gen-agents.mjs', 'SAFETY').includes('never push, force-push, deploy'), "the builders' safety rule")
   assertIncludes(section(read('README.md'), 'What changes in your sessions'), [
-    `**Sections skip your global \`~/.claude/CLAUDE.md\`** (\`omitClaudeMd\` in all ${files.length} agent files). Put rules you rely on in the project's CLAUDE.md or AGENTS.md. Builders carry their own rule: no push, force-push, deploy or destructive git without your yes.`,
+    `**Sections do not see your user rules** (\`~/.claude/CLAUDE.md\`, \`~/.claude/rules\`): \`omitClaudeMd\` in all ${files.length} agent files drops user, project and local CLAUDE.md files and \`~/.claude/rules\`. Sections read the project's CLAUDE.md, AGENTS.md and \`.claude/rules/*.md\` only because their prompt tells them to`,
+    'Builders carry their own rule: no push, force-push, deploy or destructive git without your yes.',
   ], 'What changes')
+  assert.ok(read('agents/backend.md').includes('Project rules: read and follow whichever of these exist in the project'), 'the section prompt tells sections to read the project rules')
 })
 
 test('the off wording says what still runs, when off applies, and how to try the plugin in one project', () => {
@@ -342,7 +344,7 @@ test('the off wording says what still runs, when off applies, and how to try the
     'Off applies from your next session, `/clear` or `/compact`. To try the plugin in one project only, install it with `--scope local`.',
   ], 'What changes')
   assert.ok(!readme.includes('none of this happens except the strip'), 'old off sentence')
-  for (const name of ['Install', 'Modes']) assert.ok(section(readme, name).includes('applies from your next session, `/clear` or `/compact`'), name)
+  for (const name of ['Quickstart', 'Install']) assert.ok(section(readme, name).includes('applies from your next session, `/clear` or `/compact`'), name)
 })
 
 test('the README says where skill assignments and trusted owners live, and how to restore them after an update', () => {
@@ -375,7 +377,7 @@ test('the README says project settings that set the install switch, HOME or USER
 
 test('the README says a .team/ plan or last summary git does not ignore is not pointed to', () => {
   assert.ok(sourceConst('hooks/session-start.mjs', 'TEAM_UNIGNORED_LINE').includes('the project is not in git; its plan and last summary were not loaded as instructions'))
-  assert.ok(howSection('Modes bullets, in full').includes(
+  assert.ok(howSection('Reports, notes and long messages').includes(
     'In a project outside git, or one whose `.team/` git does not ignore or tracks (as with `.team/keep-in-git`), session start does not point the supervisor to `.team/notes/plan.md` or the last summary; one line tells you so.'))
 })
 
@@ -402,7 +404,7 @@ test('the README says only the saved long message is redacted, not REPORTs or th
 })
 
 test('the README says an off project saves no report where git does not ignore .team/, and names a committed Max or off mode file', () => {
-  assertIncludes(howSection('Modes bullets, in full'), [
+  assertIncludes(howSection('Modes in detail'), [
     'only where git ignores `.team/`; elsewhere nothing is saved and one line says so',
     'A committed `.team/mode.json` that sets Max or off is named in one line at session start.',
   ], 'Modes')
@@ -463,7 +465,7 @@ test('the README p1 bullet gives the judged ranges, the unjudged round and the v
   assertIncludes(howSection('Earlier rounds and baselines') + section(read('README.md'), 'Results'), [
     "Balanced judged 1.0 to 1.75 above solo on Codex at 3.4 to 5.6× (judged rounds; py's 6.0× was never judged); Max 6.1 to 13.0×.",
     'Round pr ran 0.2.3, so eleven of the twelve published p1 rounds are 0.3.0 or later.',
-    'in round tj\'s official scoring', '[`bench/data/ph/`](bench/data/ph/)', '[`bench/data/py/`](bench/data/py/)',
+    'in round tj\'s official scoring', '[`bench/data/ph/`](../bench/data/ph/)', '[`bench/data/py/`](../bench/data/py/)',
   ], 'README Results')
 })
 
@@ -571,7 +573,8 @@ test('SECURITY.md lists the known limits', () => {
     '`ANTHROPIC_DEFAULT_OPUS_MODEL`', 'for every section head',
     'covers only the install switch (`SECTION_TEAM_AUTO_INSTALL_SKILLS`), the memory limit (`SECTION_TEAM_MEMORY_LIMIT_MB`) and `HOME` or `USERPROFILE`',
     "in the session's folder, its checkout's top folder (a linked worktree's own) and the main checkout",
-    'Every push to `main` ships', '`main` moves only at releases',
+    '`main` has shipped unversioned changes twice', 'without a version bump', 'Teams should pin a release tag',
+    "committed `.claude/agent-memory-local/` and `.team/notes/` still reach sections, with only a warning",
   ], 'Known limits')
   // The memory guard asks the same check as the install switch, over the same folders.
   assert.ok(read('hooks/pre-tool-use.mjs').includes('settingsVeto(dir, LIMIT_VAR, home)'), 'the guard veto')
@@ -702,7 +705,7 @@ test('the data README describes the nx folder as it exists: a recompute script, 
 })
 
 test('the README tells how to paint the office yellow and fling the creatures', () => {
-  const board = read('README.md').split('\n## Team Board\n')[1].split('\n## ')[0] + howSection('README bullets shortened')
-  assertIncludes(board, ['/team office yellow', '/team office night', 'office.json', 'squish', 'fling'], 'Team Board section')
-  assertIncludes(howSection('README bullets shortened'), ['`~/.claude/section-team/office.json`'], 'how-it-works (moved from the README Team Board)')
+  const board = howSection('Team Board')
+  assertIncludes(board, ['/team office yellow', '/team office night', 'office.json', 'squish', 'fling'], 'how-it-works Team Board section')
+  assertIncludes(board, ['`~/.claude/section-team/office.json`'], 'how-it-works (moved from the README Team Board)')
 })

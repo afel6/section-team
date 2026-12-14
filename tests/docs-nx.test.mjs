@@ -54,11 +54,16 @@ test('the bars file agrees with the recompute output on the figures the README t
 test('Cost and value gives round nx cost, wall time and Codex gaps, naming the build behind each; the Quickstart keeps the Balanced multiple', () => {
   assert.ok(section('Quickstart').includes(`about ${BALANCED}× your normal Claude Code usage in Balanced`), 'Quickstart Balanced multiple')
   const quick = section('Cost and value')
-  assertIncludes(quick, [
-    `about ${BALANCED}× your normal Claude Code usage in Balanced`,
-    `In round nx (${runsPerSetup('h8')}, ${runsPerSetup('h9')} and ${runsPerSetup('h10')} runs per setup) Balanced cost ${times(c.h8.baseSolo)} plain Claude Code on a small fix (v0.5.1, nearest to 0.6.0 there), ${times(c.h9.teamSolo)} on a single-area task and ${times(c.h10.teamSolo)} on a multi-area one (v0.6.0-rc.1), at ${times(w.h8.baseSolo)}, ${times(w.h9.teamSolo)} and ${times(w.h10.teamSolo)} the wall time (reported, no bar;`,
-    `In round nx one judge, Codex, put Balanced ${signed(baseSolo('h8'))} over plain Claude Code on the small fix (v0.5.1, ${q.h8.groups} groups) and ${signed(q.h9.teamSolo)} on the single-area task (v0.6.0-rc.1, ${q.h9.groups} groups), reported with no pre-set bar.`,
-  ], 'Cost and value')
+  assertIncludes(quick, [`about ${BALANCED}× your normal Claude Code usage in Balanced`], 'Cost and value')
+  // The table: one row per task size, naming the build nearest to 0.6.0 there (v0.5.1 on h8, the release candidate on h9 and h10).
+  const rows = [
+    `| Small fix | ${times(c.h8.baseSolo)} | ${times(w.h8.baseSolo)} | ${signed(baseSolo('h8'))} | ${q.h8.groups} | Codex | 0.5.1 |`,
+    `| Single-area task | ${times(c.h9.teamSolo)} | ${times(w.h9.teamSolo)} | ${signed(q.h9.teamSolo)} | ${q.h9.groups} | Codex | release candidate |`,
+    `| Multi-area task | ${times(c.h10.teamSolo)} | ${times(w.h10.teamSolo)} | not quoted (a flagged run in each group) | ${q.h10.groups} | Codex | release candidate |`,
+  ]
+  assertIncludes(quick, rows, 'Cost and value table')
+  assert.ok(section('Quickstart').includes(`${times(c.h10.teamSolo)} usage and ${times(w.h10.teamSolo)} wall time on round nx's multi-area task`), 'Quickstart multi-area cost')
+  assert.ok(section('Quickstart').includes('an equal-weight average over a small, a single-area and a multi-area task'), 'Quickstart says what the 7× averages')
   assert.ok(quick.toLowerCase().includes(MAX_LABEL), 'Cost and value Max label')
   // h10's 2 groups each hold a run the mode check flagged, so its quality gaps are not quoted (docs/launch-copy.md).
   assert.ok(!quick.includes(signed(q.h10.teamSolo)), 'no h10 quality gap in Cost and value')
@@ -71,9 +76,8 @@ test('the Results round nx paragraph names the setups, the judge, the bars, the 
     'one judge, Codex, scored every group blind (five-dimension means)',
     `L1 met its cost bar (${times(c.h8.teamBase)} base on h8) and missed its quality bar (team - base ${signed(Q1.gap)}, 95% CI [${signed(r2(Q1.lo))}, ${signed(r2(Q1.hi))}] over ${Q1.n} groups; bar at least ${Q1.reading.match(/at least (-?\d+\.\d+)/)[1]})`,
     'pre-registered in the public tag `nx-freeze`', 'no round measured that exact build',
-    `there team cost ${times(reported('h9').costRatio)} and ${times(c.h10.teamBase)} of base (${times(c.h9.teamBase)} on h9 from cent-rounded means) and scored ${signed(q.h9.teamBase)} against it on h9; h10's quality is not quoted`,
+    "The nearest figures for 0.6.0 are base on h8 and team on h9 and h10, where L1 did not fire; h10's quality is not quoted",
     'Gaps against solo are reported, with no pre-set bar.', 'Every setup passed every hidden test',
-    `On h8 the runs' own suites caught ${one(nm.h8.team)} (team), ${one(nm.h8.base)} (base) and ${one(nm.h8.solo)} (solo) of ${nm.h8.total} seeded near-miss bugs on average; h10's counts are confounded`,
     '[docs/benchmark-nx-2026-11.md](docs/benchmark-nx-2026-11.md)', '[`bench/data/nx/`](bench/data/nx/)',
   ], 'Results round nx')
   assert.ok(!nxBlock.includes(signed(q.h10.teamBase)), 'no h10 quality gap in Results')
@@ -103,7 +107,8 @@ test('every number the README prints for round nx is in the recompute output, th
   }
   // pct:95 is the level of the bars' interval (bench/bars-common.mjs), printed as "95% CI".
   for (const key of ['pct:95', `x:${BALANCED}`, `x:${ESTIMATE}`, `x:${reported('h9').costRatio}`, `n:${r2(Q1.lo)}`, `n:${r2(Q1.hi)}`, `n:${Number(Q1.reading.match(/at least (-?\d+\.\d+)/)[1])}`]) allowed.add(key)
-  const nxText = [nxBlock, ...sentencesOf(readme).filter(s => /\bnx\b|\bh(?:8|9|10)\b|\bL1\b/.test(s))].join('\n')
+  const tableRows = section('Cost and value').split('\n').filter(line => line.startsWith('| ') && !line.startsWith('| Task size'))
+  const nxText = [nxBlock, ...tableRows, ...sentencesOf(readme).filter(s => /\bnx\b|\bh(?:8|9|10)\b|\bL1\b/.test(s))].join('\n')
   const found = numbersIn(nxText)
   assert.ok(found.length >= 20, `round nx numbers found: ${found.length}`)
   assert.deepEqual(found.filter(n => !allowed.has(n.key)).map(n => n.token), [])
