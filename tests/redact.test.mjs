@@ -217,3 +217,25 @@ test('every tracked bench task, README.md, CONTRIBUTING.md and doc comes back th
     assert.ok(redact(text) === expected, `${file} is changed by redact`)
   }
 })
+
+test('more secret names, YAML name: value lines, and GitLab and npm tokens are redacted; look-alikes stay', () => {
+  assert.equal(redact('DB_PASS=hunter2hunter2'), 'DB_PASS=[redacted]')
+  assert.equal(redact('DB_PASSWD=hunter2'), 'DB_PASSWD=[redacted]')
+  assert.equal(redact('export APP_PWD=hunter2 && run'), 'export APP_PWD=[redacted] && run')
+  assert.equal(redact('SERVICE_CREDENTIALS=abc'), 'SERVICE_CREDENTIALS=[redacted]')
+  assert.equal(redact('password: hunter2'), 'password: [redacted]')
+  assert.equal(redact('db:\n  password: "two words" # note\n  api_key: AbCdEf123456789\n- token: abc'), 'db:\n  password: [redacted] # note\n  api_key: [redacted]\n- token: [redacted]')
+  assert.equal(redact('"password": "[redacted]"\npassword: [redacted]\npassword: ${DB_PASSWORD}'), '"password": "[redacted]"\npassword: [redacted]\npassword: ${DB_PASSWORD}')
+  assert.equal(redact('token: glpat-abcdefghij0123456789'), 'token: [redacted]')
+  assert.equal(redact('use glpat-abcdefghij0123456789 here'), 'use [redacted] here')
+  assert.equal(redact('npm_abcdefghijklmnopqrstuvwxyz0123456789'), '[redacted]')
+  const same = 'tests: pass=5 fail=0\nPWD=/home/x\nbypass: true\nkeywords: a b\nname: Ada\nnpm_config=1'
+  assert.equal(redact(same), same, 'non-secret lines stay')
+})
+
+test('the YAML pattern stays linear on a long line', () => {
+  const start = Date.now()
+  redact(`${' '.repeat(50000)}password:${' '.repeat(50000)}`)
+  redact(`password: ${'a'.repeat(200000)}`)
+  assert.ok(Date.now() - start < 5000)
+})

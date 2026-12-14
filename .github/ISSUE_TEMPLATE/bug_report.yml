@@ -44,10 +44,8 @@ body:
     id: plugin-line
     attributes:
       label: "Plugin: line"
-      description: The last line of any file in `.team/reports/`; it names the plugin version and mode.
+      description: The last line of any file in `.team/reports/`; it names the plugin version and mode. If the install or the board failed and there are no reports, give the version from the plugin's `.claude-plugin/plugin.json`, or write "none".
       placeholder: "Plugin: section-team <version>, mode <mode>"
-    validations:
-      required: true
   - type: dropdown
     id: install-method
     attributes:

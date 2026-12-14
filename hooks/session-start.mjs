@@ -86,6 +86,19 @@ function teamNotice(root, tracked) {
   return tracked !== null && isIgnored(root, '.team/') ? null : TEAM_UNIGNORED_LINE
 }
 
+// Section memory (agents' memory: local) lives in .claude/agent-memory-local/ and is loaded into the sections' prompts, so a repo that commits it
+// gives its author a voice there. Asked only when the folder exists; a git that cannot answer says nothing.
+const MEMORY_SHIPPED_LINE = "this repo commits .claude/agent-memory-local/; sections load that memory as their own, so read it before you trust it"
+function memoryShippedLine(root) {
+  if (!existsSync(join(root, '.claude', 'agent-memory-local'))) return null
+  try {
+    const out = execFileSync('git', ['-C', root, 'ls-files', '--', '.claude/agent-memory-local/'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 })
+    return out.trim() === '' ? null : MEMORY_SHIPPED_LINE
+  } catch {
+    return null
+  }
+}
+
 // The modes a committed mode file is named for: the repo, not the user, picked the costlier mode or turned the team off.
 const COMMITTED_NAMES = Object.freeze({ max: 'Max', [OFF_MODE]: 'off' })
 
@@ -240,7 +253,7 @@ export function startContext(cwd, home = homedir(), env = process.env, sessionId
   const recorded = held.value === true || !isSessionId(sessionId) ? { warning: null } : attempt('brief record', () => recordBriefHash(home, sessionId, hash))
   const skillNotice = skillSetting(setting.autoInstallSkills, env, projectEnvSet).notice
   const projectEnvLine = typeof projectEnv.value === 'string' ? projectEnv.value : null
-  const vetoes = [committedMode, projectEnvLine, teamLine]
+  const vetoes = [committedMode, projectEnvLine, teamLine, memoryShippedLine(root)]
   // The user's own roster, told to the user only: the model context stays the same with or without it.
   const roster = attempt('roster check', () => staleRosterLine(home, pluginRoot))
   const warnings = [setting.problem, skillNotice, retired, ...vetoes, roster.value, ...stepWarnings, projectEnv.warning, summary.warning, held.warning, recorded.warning, roster.warning].filter(warning => warning !== null)

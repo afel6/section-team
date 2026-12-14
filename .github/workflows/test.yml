@@ -48,19 +48,21 @@ jobs:
       - name: Hook and agent tests
         run: npm test
 
-  # Time-boxed trial: needs the Claude Code CLI. continue-on-error so an auth requirement cannot fail the build.
-  # If a step needs login, delete that step; if both do, delete the job. README.md already says the board tests run only locally.
+  # The Team Board tests and strict plugin validation on the oldest CLI the README promises and a newer one. Both gate the build.
   board-and-validate:
     runs-on: ubuntu-latest
-    continue-on-error: true
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        cli: ['2.1.318', '2.1.335']
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 26
-      - name: Install Claude Code 2.1.318
-        run: npm install -g @anthropic-ai/claude-code@2.1.318
+      - name: Install Claude Code ${{ matrix.cli }}
+        run: npm install -g @anthropic-ai/claude-code@${{ matrix.cli }}
       - name: Team Board tests
         run: npm run test:board
       - name: Plugin validation

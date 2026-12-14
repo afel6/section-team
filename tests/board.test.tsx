@@ -561,6 +561,16 @@ test('HOME serves when USERPROFILE is unset or empty', async ($, on) => {
   expect(seen.writes.map(w => w.path)).toEqual([`${DRIVE}/Users/h/.claude/section-team/sessions/s1.json`])
 })
 
+for (const [platform, os, home] of [['linux', undefined, 'h'], ['macos', undefined, 'h'], ['wsl', undefined, 'h'], ['windows', 'Windows_NT', 'u']] as const) {
+  test(`with both USERPROFILE and HOME set, the status file goes under ${home === 'h' ? 'HOME' : 'USERPROFILE'} on ${platform}, as os.homedir() reads it`, async ($, on) => {
+    const { clock, seen } = world(on)
+    seen.env = { OS: os, USERPROFILE: `${DRIVE}/Users/u`, HOME: `${DRIVE}/Users/h` }
+    await $.session.start(START)
+    await clock.advance(1000)
+    expect(seen.writes.map(w => w.path)).toEqual([`${DRIVE}/Users/${home}/.claude/section-team/sessions/s1.json`])
+  })
+}
+
 test('a failed status write is retried on the next tick, logged once to the debug log, and never holds the board back', async ($, on) => {
   const { clock, seen } = world(on)
   seen.denyWrite = 'disk full'
@@ -688,6 +698,30 @@ type Registered = { event: string; matcher: unknown; hook: (...args: unknown[]) 
 declare const setTimeout: (run: () => void, ms: number) => unknown
 const flush = () => new Promise<void>(resolve => setTimeout(resolve, 0))
 
+// The kit's `$` cannot make a hook body throw, so the registered hooks and their .catch handlers are driven directly: a hook that throws
+// is followed by its handler, which lets the event through once. (What the engine does with a throwing hook is the engine's own.)
+test('each of the four watching hooks that throws is followed by a .catch handler that passes the event through once', async () => {
+  const hooks: { event: string; hook: (...args: any[]) => Promise<unknown>; handler?: (...args: any[]) => Promise<unknown> }[] = []
+  register(((event: string, matcher: unknown, hook?: (...args: any[]) => Promise<unknown>) => {
+    const entry = { event, hook: (hook ?? matcher) as (...args: any[]) => Promise<unknown>, handler: undefined as undefined | ((...args: any[]) => Promise<unknown>) }
+    hooks.push(entry)
+    return { catch: (handler: (...args: any[]) => Promise<unknown>) => { entry.handler = handler } }
+  }) as never, {})
+  const watching = hooks.filter(h => h.handler)
+  expect(watching.map(h => h.event)).toEqual(['ui.close', 'ui.close', 'agent.spawn', 'prompt.submit'])
+  for (const { event, hook, handler } of watching) {
+    const boom = new Error('boom')
+    const event_ = { text: null, subagentType: 'x' }
+    const throwingNext = async () => { throw boom }
+    // The hook body throws: through a next that fails, or on an event with no text.
+    await expect(hook({ ui: {}, clock: {}, env: { get: async () => undefined } }, event_, throwingNext)).rejects.toBeDefined()
+    const calls: unknown[] = []
+    const result = await handler!({}, event_, async (e: unknown) => { calls.push(e); return { passed: true } })
+    expect(calls, event).toEqual([event_])
+    expect(result, event).toEqual({ passed: true })
+  }
+})
+
 test('closing the Chats pane stops the poll reading the status folder, and /chats starts it again', async () => {
   const registered: Registered[] = []
   register(((event: string, matcher: unknown, hook?: Registered['hook']) => {
@@ -700,7 +734,7 @@ test('closing the Chats pane stops the poll reading the status folder, and /chat
   const reads = { lists: 0 }
   const $ = {
     clock: { every: (_ms: number, run: () => void) => { tick = run; return {} }, now: async () => T0 },
-    env: { get: async (name: string) => (name === 'USERPROFILE' ? HOME : undefined) },
+    env: { get: async (name: string) => ({ OS: 'Windows_NT', USERPROFILE: HOME } as Record<string, string>)[name] },
     fs: { list: async () => { reads.lists += 1; return [] }, read: async () => '' },
     ui: { open: async () => ({ isPlaced: true }), log: () => {} },
   }

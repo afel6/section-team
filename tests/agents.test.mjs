@@ -35,7 +35,8 @@ test('every section file has the pinned model, memory, a valid colour and a REPO
     assert.equal(fm.memory, 'local', `${file} memory`)
     assert.ok(COLORS.includes(fm.color), `${file} colour ${fm.color}`)
     assert.ok(text.includes('## REPORT · '), `${file} has no REPORT template`)
-    assert.ok(text.includes('pass `model` explicitly'), `${file} has no model routing`)
+    if (s.kind === 'builder') assert.ok(text.includes('pass `model` explicitly'), `${file} has no model routing`)
+    else assert.ok(!text.includes('Any other helper type'), `${file} offers an advisor a helper type the guard refuses`)
   }
 })
 
@@ -138,7 +139,7 @@ test('committed files match the generator', () => {
 })
 
 test('advisor helpers are the read-only types, and no advisor file names Explore or Plan', () => {
-  assert.deepEqual(ADVISOR_HELPERS, ['section-team:scout', 'architect', 'planner', 'code-explorer'])
+  assert.deepEqual(ADVISOR_HELPERS, ['section-team:scout'])
   for (const s of ROSTER.filter(r => r.kind === 'advisor')) {
     for (const helper of s.helpers) assert.ok(ADVISOR_HELPERS.includes(helper), `${s.id} helper ${helper} is not read-only`)
     const file = readFileSync(new URL(`${s.id}.md`, AGENTS), 'utf8')

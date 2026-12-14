@@ -50,40 +50,53 @@ function itemScores(answer) {
 
 const lowItemReason = (item, min) => `section-team: the reviewer scored ${item.name} ${item.score}/10, under the ${min}/10 minimum for an item. Give the fix list to a coder and grade again with a new Agent \`section-team:reviewer\` call, or hand back with \`Status: partial\` once the fix rounds are used.`
 
-function refusal(entries, quality, gate) {
+const UNREAD_HANDBACK = unread('hand-back')
+const DECIDED = reason => ({ reason, notice: null })
+
+// The verdict on a section's rows. A shape this code does not know (no tool call at all, or a reviewer answer with no Overall line) proves
+// nothing, so the gate allows it with the one-line notice. skipped: rows that were not JSON, which may have held the call.
+function refusal(entries, quality, gate, skipped) {
   const at = entries.findLastIndex(entry => toolUsesOf(entry).some(isReviewerCall))
-  // A transcript with no tool call at all is a shape this code does not know, so it proves nothing.
-  if (at < 0) return entries.some(entry => toolUsesOf(entry).length > 0) ? NO_REVIEWER_CALL : null
+  if (at < 0) {
+    if (!entries.some(entry => toolUsesOf(entry).length > 0) || skipped > 0) return UNREAD_HANDBACK
+    return DECIDED(NO_REVIEWER_CALL)
+  }
   const answers = reviewerAnswers(entries.slice(at + 1), toolUsesOf(entries[at]).findLast(isReviewerCall).id)
   const answer = answers.findLast(text => lastMatch(OVERALL_LINE, text) !== undefined)
-  if (answer === undefined) return null
+  if (answer === undefined) return UNREAD_HANDBACK
   const said = Number(lastMatch(OVERALL_LINE, answer))
-  if (quality > said) return `section-team: your REPORT says ${quality}/10, but the reviewer said ${said}/10. Report the reviewer's grade.`
+  if (quality > said) return DECIDED(`section-team: your REPORT says ${quality}/10, but the reviewer said ${said}/10. Report the reviewer's grade.`)
   const min = gate?.minItem ?? null
   const low = min === null ? undefined : itemScores(answer).find(item => item.score < min)
-  return low ? lowItemReason(low, min) : null
+  return DECIDED(low ? lowItemReason(low, min) : null)
 }
 
-// Every row of a transcript, or null when it cannot be read or a row in it is not JSON; the caller says so to the user.
+// The rows of a transcript that are JSON, and how many were not (a half-written last line, a damaged row); null when the file cannot be read.
 function transcriptEntries(file) {
+  let lines
   try {
-    return readFileSync(file, 'utf8').split('\n').filter(line => line.trim() !== '').map(line => JSON.parse(line))
+    lines = readFileSync(file, 'utf8').split('\n').filter(line => line.trim() !== '')
   } catch {
     return null
   }
+  const entries = []
+  for (const line of lines) {
+    try {
+      entries.push(JSON.parse(line))
+    } catch { /* skipped, and counted below */ }
+  }
+  return { entries, skipped: lines.length - entries.length }
 }
-
-const UNREAD_HANDBACK = unread('hand-back')
 
 // The verdict for a REPORT whose grade the section's own transcript does not back. quality is the REPORT's grade;
 // gate is the mode's, and its minItem is the lowest score the reviewer may have given any item.
-// Hooks fail open, so a transcript that cannot be found or read denies nothing, and the user is told the hand-back went unchecked.
+// Hooks fail open, so a transcript that cannot be found, read or decided on denies nothing, and the user is told the hand-back went unchecked.
 // The whole file is read, unlike the resume guard's tail: a missing call refuses here, and real reviewer calls sit up to megabytes
 // from the end. It runs once per graded handback, not on every message.
 export function gradeCheck(e, quality, gate) {
   const base = subagentBase(e, e?.agent_id)
-  const entries = base === null ? null : transcriptEntries(`${base}.jsonl`)
-  return entries === null ? UNREAD_HANDBACK : { reason: refusal(entries, quality, gate), notice: null }
+  const rows = base === null ? null : transcriptEntries(`${base}.jsonl`)
+  return rows === null ? UNREAD_HANDBACK : refusal(rows.entries, quality, gate, rows.skipped)
 }
 
 // The refusal alone, or null.
