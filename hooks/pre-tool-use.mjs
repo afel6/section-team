@@ -12,6 +12,7 @@ import { FRESH_MS, LIMIT_VAR, MB, limitBytes, listerCommand, parseTable, session
 import { isSessionId, modeRecordDir, readRecord } from './lib/mode-record.mjs'
 import { isMainModule, lineOf, projectDirOf, projectRoot, readStdinJson } from './lib/paths.mjs'
 import { settingsVeto } from './lib/project-settings.mjs'
+import { pushDenyReason, pushRule } from './lib/push-guard.mjs'
 
 const MESSAGE_PREFIX = 'section-team pre-tool-use'
 const SHELL_TOOLS = new Set(['Bash', 'PowerShell', 'NotebookEdit'])
@@ -94,9 +95,22 @@ function foregroundRule(e) {
   return e.tool_name === 'Agent' && e.tool_input?.run_in_background === true ? FOREGROUND_REASON : null
 }
 
+// The skills an agent file preloads (its `skills:` front matter list), or [] when the file cannot be read.
+export function preloadedSkills(id, dir = new URL('../agents/', import.meta.url)) {
+  try {
+    const front = /^---\r?\n([\s\S]*?)\r?\n---/.exec(readFileSync(new URL(`${id}.md`, dir), 'utf8'))?.[1] ?? ''
+    const block = /^skills:\r?\n((?:[ \t]+- .*\r?\n?)*)/m.exec(`${front}\n`)?.[1] ?? ''
+    return block.split(/\r?\n/).map(line => line.replace(/^[ \t]+- /, '').trim()).filter(Boolean)
+  } catch {
+    return []
+  }
+}
+
 function advisorRule(id, e, env) {
   if (!ADVISOR_IDS.includes(id)) return null
   const tool = e.tool_name
+  // A skill with `context: fork` runs as a new subagent the checks here do not cover, so an advisor loads only the skills its file preloads.
+  if (tool === 'Skill' && !preloadedSkills(id).includes(e.tool_input?.skill)) return `section-team: the ${id} advisor may only load the skills its file preloads.`
   if (SHELL_TOOLS.has(tool)) return `section-team: the ${id} advisor is read-only; ${tool} is not allowed.`
   if (WRITE_TOOLS.has(tool)) {
     // Claude Code builds local memory from the agent's working folder (the event's cwd); the session's project dir counts too.
@@ -115,9 +129,29 @@ export function check(e, env = process.env, home = homedir()) {
   // Before the agent_type test: a supervisor's call has no agent_type, and the rule words its refusal for either caller.
   if (e?.tool_name === 'SendMessage') return headContextCheck(e)
   if (typeof e?.agent_type !== 'string' || !e.agent_type.startsWith(PREFIX)) return ALLOW
+  const searchDenied = skillSearchRule(e, env)
+  if (searchDenied) return refuse(searchDenied)
   const id = sectionIdFromType(e.agent_type)
-  if (!id) return ALLOW
-  return handbackGate(id, e, env, home) ?? refuse(advisorRule(id, e, env) ?? foregroundRule(e))
+  if (!id) return refuse(pushRuleFor(e.agent_type.slice(PREFIX.length), e))
+  return handbackGate(id, e, env, home) ?? refuse(advisorRule(id, e, env) ?? pushRuleFor(id, e) ?? foregroundRule(e))
+}
+
+// Builders and the helpers that write code or run commands (coder, reviewer) never push, publish or destroy history: a best-effort text match.
+const PUSH_BOUND = new Set([...BUILDER_IDS, 'coder', 'reviewer'])
+function pushRuleFor(id, e) {
+  if (!PUSH_BOUND.has(id) || !GUARD_TOOLS.has(e.tool_name)) return null
+  const rule = pushRule(e.tool_input?.command)
+  return rule === null ? null : pushDenyReason(rule)
+}
+
+// SECTION_TEAM_SKILL_SEARCH=0 in the user's environment turns the skills.sh search off for every section-team agent.
+// A project's settings can only turn it off too (they cannot turn it on), so no project-settings veto is needed.
+export const SKILL_SEARCH_ENV = 'SECTION_TEAM_SKILL_SEARCH'
+function skillSearchRule(e, env) {
+  if (env[SKILL_SEARCH_ENV] !== '0' || e.tool_name !== 'WebFetch') return null
+  const host = /^(?:[a-z]+:\/\/)?(?:[^/@?#]*@)?([^/:?#]*)/i.exec(String(e.tool_input?.url ?? ''))?.[1] ?? ''
+  return /(^|\.)skills\.sh$/i.test(host)
+    ? `section-team: the skills.sh search is off (${SKILL_SEARCH_ENV}=0); do not search for skills.` : null
 }
 
 // The deny reason alone, or null.

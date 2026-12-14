@@ -1030,3 +1030,48 @@ test('the spawned hook says in its one systemMessage when the folder cannot be m
   assert.match(out.systemMessage, /^section-team pre-tool-use: scratch folder not made: \S+$/)
   assert.equal(out.hookSpecificOutput, undefined)
 })
+
+const DENIED_COMMANDS = [
+  'git push', 'git push origin main', 'git push --force', 'git push -f origin x', 'git push --force-with-lease',
+  'git -C ../repo push', 'git -c core.editor=true push', 'git.exe push', 'cd x && git push', 'npm test; git push origin x', 'echo hi | git push',
+  'git reset --hard', 'git reset --hard HEAD~1', 'git clean -fd', 'git clean -f', 'git branch -D old', 'git checkout -- .', 'git restore .',
+  'git rebase main', 'git filter-branch --tree-filter x', 'npm publish', 'pnpm publish', 'yarn npm publish', 'gh release create v1', 'gh pr merge 5',
+]
+const PASSED_COMMANDS = ['git status', 'git diff', 'git log --oneline', 'git commit -m "push the fix"', 'git checkout -- src/a.mjs', 'git restore src/a.mjs', 'git branch -d old', 'git reset --soft HEAD~1', 'npm test', 'git -C ../repo status', 'echo git push']
+
+test('builders and the coder and reviewer helpers are refused push, publish and history-destroying commands, on Bash and PowerShell', () => {
+  for (const agent of ['section-team:backend', 'section-team:testing', 'section-team:coder', 'section-team:reviewer']) {
+    for (const tool of ['Bash', 'PowerShell']) {
+      for (const command of DENIED_COMMANDS) assert.match(decide(ev(agent, tool, { command })), /enforced by this hook.*user can run it/, `${agent} ${tool} ${command}`)
+      for (const command of PASSED_COMMANDS) assert.equal(decide(ev(agent, tool, { command })), null, `${agent} ${tool} ${command}`)
+    }
+  }
+})
+
+test('the push rule leaves the main session, other agents and non-shell tools alone', () => {
+  assert.equal(decide(ev(undefined, 'Bash', { command: 'git push' })), null)
+  assert.equal(decide(ev('general-purpose', 'Bash', { command: 'git push' })), null)
+  assert.equal(decide(ev('section-team:backend', 'Write', { command: 'git push' })), null)
+  assert.equal(decide(ev('section-team:backend', 'Bash', {})), null)
+})
+
+test('SECTION_TEAM_SKILL_SEARCH=0 refuses WebFetch of skills.sh for section-team agents only', () => {
+  const fetchOf = (agent, url) => ev(agent, 'WebFetch', { url })
+  const off = { SECTION_TEAM_SKILL_SEARCH: '0' }
+  for (const agent of ['section-team:backend', 'section-team:ai-engineer']) {
+    assert.match(decide(fetchOf(agent, 'https://skills.sh/api/search?q=x'), off), /skills\.sh search is off/)
+    assert.equal(decide(fetchOf(agent, 'https://skills.sh/api/search?q=x'), {}), null)
+    assert.equal(decide(fetchOf(agent, 'https://skills.sh/api/search?q=x'), { SECTION_TEAM_SKILL_SEARCH: '1' }), null)
+    assert.equal(decide(fetchOf(agent, 'https://example.com/skills.sh'), off), null)
+  }
+  assert.equal(decide(fetchOf(undefined, 'https://skills.sh/api/search?q=x'), off), null)
+})
+
+test('advisors load only the skills their file preloads', () => {
+  const skill = (id, name) => ev(`section-team:${id}`, 'Skill', { skill: name })
+  assert.equal(decide(skill('ai-engineer', 'claude-api')), null)
+  assert.match(decide(skill('ai-engineer', 'some-forking-skill')), /only load the skills its file preloads/)
+  assert.match(decide(skill('data-scientist', 'claude-api')), /preloads/)
+  assert.match(decide(skill('plan-advisor', 'x')), /preloads/)
+  assert.equal(decide(skill('backend', 'anything')), null)
+})
