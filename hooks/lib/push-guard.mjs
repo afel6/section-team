@@ -1,7 +1,10 @@
 // Best-effort deny of the commands a section-team builder must never run (the SAFETY rule in the agent files).
-// It reads the command text only: a script file, an alias or an encoded command gets past it, so it is a guard rail, not a sandbox.
+// It reads the command text only: a script file, a shell or git alias (git config is never read) or an encoded command gets past it,
+// so it is a guard rail, not a sandbox.
 
-const SPLIT = /&&|\|\||;|\||\r?\n/
+// Every place a new command can start: ( ) { } $( backtick, & && | || ; and line breaks. Quotes are not respected, so a destructive
+// command quoted inside another (bash -c "git push") is still found; over-blocking those verbs for builders is accepted.
+const SPLIT = /[(){}`;&|\r\n]+/
 
 // git global options that take a value: `git -C <dir> push`, `git -c k=v push`.
 const GIT_GLOBAL_WITH_VALUE = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path'])
@@ -18,8 +21,11 @@ function gitRule({ sub, args }) {
   if (sub === 'push') return args.some(a => a === '--force' || a.startsWith('--force-with-lease') || /^-[a-z]*f[a-z]*$/.test(a)) ? 'git push --force' : 'git push'
   if (sub === 'reset' && args.includes('--hard')) return 'git reset --hard'
   if (sub === 'clean' && args.some(a => /^-[a-z]*f/.test(a) || a === '--force')) return 'git clean -f'
-  if (sub === 'branch' && args.some(a => a === '-D' || (a === '--delete' && args.includes('--force')))) return 'git branch -D'
-  if (sub === 'checkout' && args.includes('--') && args.some(a => a === '.' || a === ':/')) return 'git checkout -- .'
+  // Short flags may be clustered (-Df, -fD, -df): -D, or a delete with a force, deletes an unmerged branch.
+  const short = args.filter(a => /^-[A-Za-z]+$/.test(a)).join('')
+  const force = short.includes('f') || args.includes('--force')
+  if (sub === 'branch' && (short.includes('D') || (force && (short.includes('d') || args.includes('--delete'))))) return 'git branch -D'
+  if (sub === 'checkout' && args.some(a => a === '.' || a === ':/')) return 'git checkout -- .'
   if (sub === 'restore' && args.some(a => a === '.' || a === ':/')) return 'git restore .'
   if (sub === 'rebase') return 'git rebase'
   if (sub === 'filter-branch' || sub === 'filter-repo') return 'git filter-branch'
@@ -29,19 +35,30 @@ function gitRule({ sub, args }) {
 function otherRule(words) {
   const lower = words.map(w => w.toLowerCase())
   const has = (...seq) => seq.every((s, j) => lower[j] === s)
-  if (has('npm', 'publish') || has('pnpm', 'publish') || has('yarn', 'npm', 'publish')) return 'package publish'
+  if (has('npm', 'publish') || has('pnpm', 'publish') || has('yarn', 'publish') || has('yarn', 'npm', 'publish')) return 'package publish'
   if (has('gh', 'release', 'create')) return 'gh release create'
   if (has('gh', 'pr', 'merge')) return 'gh pr merge'
   return null
 }
 
-// The command's words with leading `VAR=value` words, `&` (PowerShell call) and wrappers dropped, so the program is words[0].
-const WRAPPERS = new Set(['sudo', 'command', 'time', 'env', 'nohup', '&', 'call'])
+const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
+// Shell keywords that start a command after them: `if true; then git push; fi`.
+const KEYWORDS = new Set(['if', 'then', 'else', 'elif', 'do', 'done', 'fi', 'while', 'until'])
+// Programs that run the command named in their arguments: bash -c, pwsh -Command, cmd /c, xargs, env X=1, sudo and the like.
+const WRAPPER = /^(?:.*[\\/])?(?:sudo|command|exec|nohup|time|env|xargs|call|(?:ba|z|da|k)?sh|pwsh|powershell|cmd)(?:\.exe)?$/i
+// The programs the rules below look at.
+const GUARDED = /^(?:.*[\\/])?(?:git|npm|pnpm|yarn|gh)(?:\.exe)?$/i
+
+// The command's words, quotes removed, with leading `VAR=value` words and shell keywords dropped, so the program is words[0]. After a
+// wrapper the first guarded program is taken, whatever flags and values come between; a segment that starts with anything else is
+// left as it is, so `echo "git push"` and `git log --grep push` stay allowed.
 function words(segment) {
-  const all = (segment.match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map(w => w.replace(/^["']|["']$/g, ''))
+  const all = segment.replace(/["']/g, '').split(/\s+/).filter(Boolean)
   let i = 0
-  while (i < all.length && (/^[A-Za-z_][A-Za-z0-9_]*=/.test(all[i]) || WRAPPERS.has(all[i]))) i++
-  return all.slice(i)
+  while (i < all.length && (ASSIGNMENT.test(all[i]) || KEYWORDS.has(all[i].toLowerCase()))) i++
+  if (!WRAPPER.test(all[i] ?? '')) return all.slice(i)
+  const at = all.findIndex((w, j) => j > i && GUARDED.test(w))
+  return at < 0 ? [] : all.slice(at)
 }
 
 // The name of the rule a command breaks, or null.

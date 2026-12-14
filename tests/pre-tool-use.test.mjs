@@ -1045,8 +1045,19 @@ const DENIED_COMMANDS = [
   'git -C ../repo push', 'git -c core.editor=true push', 'git.exe push', 'cd x && git push', 'npm test; git push origin x', 'echo hi | git push',
   'git reset --hard', 'git reset --hard HEAD~1', 'git clean -fd', 'git clean -f', 'git branch -D old', 'git checkout -- .', 'git restore .',
   'git rebase main', 'git filter-branch --tree-filter x', 'npm publish', 'pnpm publish', 'yarn npm publish', 'gh release create v1', 'gh pr merge 5',
+  // Subshells, groups, substitutions, wrappers and shell keywords around the command.
+  '(git push)', '{ git push; }', 'echo $(git push)', 'echo `git push`', 'bash -c "git push"', "sh -c 'git reset --hard'", 'bash -lc "npm test && git push"',
+  'zsh -c "git push"', 'pwsh -Command "git push"', 'pwsh -NoProfile -NonInteractive -Command "git push origin x"', 'powershell -NoProfile -Command git push',
+  'powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "git reset --hard"', 'cmd /c git push', 'cmd.exe /c "git push"', 'a & git push', '& git push',
+  'if true; then git push; fi', 'if git push; then echo ok; fi', 'if x; then y; else git push; fi', 'if x; then y; elif z; then git push; fi',
+  'for b in a; do git push; done', 'while true; do git push; done', 'until git push; do sleep 1; done', 'xargs git push', 'echo x | xargs -n 1 git push',
+  'env X=1 git push', 'env -u HOME X=1 git push', 'X=1 git push', 'sudo -u bob git push', 'nohup git push', 'time git push', 'exec git push', 'command git push',
+  'git branch -Df x', 'git branch -fD x', 'git branch --delete --force x', 'git branch -d -f x', 'git branch -df x', 'yarn publish', 'git checkout .', 'git checkout :/',
+  'echo hi\ngit push', 'echo hi\r\ngit push',
 ]
-const PASSED_COMMANDS = ['git status', 'git diff', 'git log --oneline', 'git commit -m "push the fix"', 'git checkout -- src/a.mjs', 'git restore src/a.mjs', 'git branch -d old', 'git reset --soft HEAD~1', 'npm test', 'git -C ../repo status', 'echo git push']
+const PASSED_COMMANDS = ['git status', 'git diff', 'git log --oneline', 'git commit -m "push the fix"', 'git checkout -- src/a.mjs', 'git restore src/a.mjs', 'git branch -d old', 'git reset --soft HEAD~1', 'npm test', 'git -C ../repo status', 'echo git push',
+  'echo "git push"', "echo 'git reset --hard'", 'git log --grep push', 'git branch -f topic main', 'git checkout main', 'git checkout -b feature', 'bash -c "npm test"',
+  'pwsh -Command "git status"', 'cmd /c dir', 'xargs echo', 'env X=1 npm test', 'yarn install', 'yarn test', 'if true; then echo push; fi', 'git stash push -m wip', 'sh scripts/build.sh']
 
 test('builders and the coder and reviewer helpers are refused push, publish and history-destroying commands, on Bash and PowerShell', () => {
   for (const agent of ['section-team:backend', 'section-team:testing', 'section-team:coder', 'section-team:reviewer']) {
