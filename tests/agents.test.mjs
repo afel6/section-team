@@ -772,7 +772,25 @@ test('every section-team name in the agents, brief and skills resolves to an age
   for (const name of names) {
     assert.ok(existsSync(new URL(`agents/${name}.md`, ROOT)) || existsSync(new URL(`skills/${name}/SKILL.md`, ROOT)), `section-team:${name} resolves`)
   }
-  for (const name of ['node-http', 'foundation']) assert.ok(names.has(name), `section-team:${name} is named`)
+  for (const name of ['node-http', 'foundation', 'alive-web']) assert.ok(names.has(name), `section-team:${name} is named`)
+})
+
+// The alive-web skill: playful website UI rules, opt-in only, routed from frontend and uiux as a go-to mention, never preloaded.
+test('the alive-web skill is opt-in, keeps reduced motion, focus and the Svg limit, and loads no script from the web', () => {
+  const text = readFileSync(new URL('../skills/alive-web/SKILL.md', import.meta.url), 'utf8')
+  const fm = front(text)
+  assert.equal(fm.name, 'alive-web')
+  assert.ok(fm.description.startsWith('Opt-in only'), fm.description)
+  for (const must of ['prefers-reduced-motion', ':focus-visible', '131,072']) assert.ok(text.includes(must), must)
+  // Its one `<script src>` sits in a code span that forbids it; outside code spans it names no script tag.
+  assert.ok(!text.replace(/`[^`\n]*`/g, '').includes('<script'), 'a script tag outside a code span')
+  assert.ok(text.includes('No `<script src>` from a CDN'), 'the rule against CDN scripts')
+  assert.doesNotMatch(text, /https?:\/\//)
+  for (const id of ['frontend', 'uiux']) {
+    const goto = agentFile(id).match(/Go-to skills, only when the job needs one its list lacks: ([^.]*)\./)?.[1]
+    assert.ok(goto && goto.split(', ').includes('section-team:alive-web'), `${id} go-to skills: ${goto}`)
+    assert.ok(!frontSkills(agentFile(id)).includes('section-team:alive-web'), `${id} preloads alive-web`)
+  }
 })
 
 test('the node-http skill has its frontmatter and no benchmark words', () => {

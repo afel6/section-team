@@ -254,7 +254,7 @@ test('CONTRIBUTING makes no claim, explains --plugin-ref and lists the foundatio
   assert.deepEqual(claimSentences(text), [], 'no saving or quality claim in CONTRIBUTING')
   assertIncludes(text, [
     '--plugin-ref', 'names the ref the `--plugin` worktree must be at', 'v<SECTION_TEAM_VERSION>', 'leave the flag out or pass the same ref', 'expected version comes from the plugin under test',
-    'skills/foundation/', 'skills/node-http/', 'hooks/lib/head-context.mjs', 'hooks/lib/grade.mjs',
+    'skills/foundation/', 'skills/node-http/', 'skills/alive-web/', 'hooks/lib/head-context.mjs', 'hooks/lib/grade.mjs',
   ], 'CONTRIBUTING')
   assert.ok(!text.includes('(now v0.2.1)'), 'no unpinned version number')
 })
