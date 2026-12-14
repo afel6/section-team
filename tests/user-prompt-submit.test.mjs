@@ -1,11 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { BOARD_GRACE_MS, modeSwitch, mtimeOf, promptCheck, saveRequest } from '../hooks/user-prompt-submit.mjs'
+import { BOARD_GRACE_MS, KEEP_REQUESTS, modeSwitch, mtimeOf, promptCheck, pruneRequests, saveRequest } from '../hooks/user-prompt-submit.mjs'
 import { readBriefHash, recordBriefHash, recordMode } from '../hooks/lib/mode-record.mjs'
 import { briefHash, modeRules } from '../hooks/lib/brief.mjs'
 import { MODES, modeName } from '../hooks/lib/mode.mjs'
@@ -509,4 +509,30 @@ test('an off project announces nothing, records nothing and saves no long prompt
   assert.equal(existsSync(join(dir, '.team', 'reports')), false, 'no saved request')
   assert.equal(existsSync(recordPath(home, 's1')), false, 'no mode record')
   assert.equal(run(promptInput(dir), home).stdout, '')
+})
+
+test('only the newest KEEP_REQUESTS (20) saved requests are kept; older ones and nothing else are deleted', () => {
+  assert.equal(KEEP_REQUESTS, 20)
+  const dir = gitProject()
+  const day = (d, name) => {
+    mkdirSync(join(reportsOf(dir), d), { recursive: true })
+    writeFileSync(join(reportsOf(dir), d, name), 'x')
+  }
+  // 30 old requests over two days (one a collision), plus files the prune must leave alone: with the new one, the 11 oldest go.
+  for (let i = 0; i < 12; i++) day('2026-11-09', `1000${String(i).padStart(2, '0')}-user-request.md`)
+  day('2026-11-09', '100011-user-request-2.md')
+  for (let i = 0; i < 17; i++) day('2026-11-10', `0900${String(i).padStart(2, '0')}-user-request.md`)
+  day('2026-11-09', '090000-backend.md')
+  day('2026-11-09', '090000-supervisor-summary.md')
+  day('2026-11-09', 'notes-user-request.md')
+  const r = promptCheck(withPrompt(dir, LONG), tempHome())
+  assert.deepEqual(r.warnings, [])
+  const left = readdirSync(reportsOf(dir)).flatMap(d => readdirSync(join(reportsOf(dir), d)).map(name => `${d}/${name}`))
+  const requests = left.filter(f => /^\d{4}-\d{2}-\d{2}\/\d{6}-user-request(-\d+)?\.md$/.test(f)).sort()
+  assert.equal(requests.length, 20)
+  assert.ok(requests.includes(SAVED_PATH.exec(r.notice)[1].replace('.team/reports/', '')), 'the new request is kept')
+  assert.deepEqual(requests.filter(f => f.startsWith('2026-11-09/')), ['2026-11-09/100011-user-request-2.md', '2026-11-09/100011-user-request.md'], 'the oldest go first; a collision number counts after its time')
+  for (const kept of ['2026-11-09/090000-backend.md', '2026-11-09/090000-supervisor-summary.md', '2026-11-09/notes-user-request.md']) assert.ok(left.includes(kept), kept)
+  pruneRequests(dir, 3)
+  assert.equal(readdirSync(join(reportsOf(dir), '2026-11-10')).filter(n => n.includes('user-request')).length, 2, 'with 3 kept: the new one and the 2 newest of the day before')
 })

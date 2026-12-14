@@ -1,4 +1,4 @@
-import { existsSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, relative, sep } from 'node:path'
 import { briefHash, modeRules } from './lib/brief.mjs'
@@ -70,6 +70,23 @@ export function saveRequest(root, prompt, ignored, now = new Date()) {
   return relative(root, writeReport(root, 'user-request', redact(prompt), now)).split(sep).join('/')
 }
 
+// Saved requests hold the user's own words, so each project keeps only the newest KEEP_REQUESTS of them; older ones are deleted after a save.
+export const KEEP_REQUESTS = 20
+const REQUEST_NAME = /^(\d{6})-user-request(?:-(\d{1,3}))?\.md$/
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+const filesIn = (dir, isWanted) => readdirSync(dir, { withFileTypes: true }).filter(entry => isWanted(entry)).map(entry => entry.name)
+
+// Deletes the saved requests (.team/reports/<date>/<time>-user-request[-n].md) past the newest keep, by date, time and collision number.
+// Throws when a folder cannot be read or a file cannot be deleted.
+export function pruneRequests(root, keep = KEEP_REQUESTS) {
+  const base = join(root, '.team', 'reports')
+  const found = filesIn(base, entry => entry.isDirectory() && DAY.test(entry.name)).flatMap(day => filesIn(join(base, day), entry => entry.isFile() && REQUEST_NAME.test(entry.name)).map(name => {
+    const [, time, n] = REQUEST_NAME.exec(name)
+    return { order: `${day} ${time} ${(n ?? '1').padStart(3, '0')}`, file: join(base, day, name) }
+  }))
+  for (const { file } of found.sort((a, b) => (a.order < b.order ? 1 : -1)).slice(keep)) rmSync(file, { force: true })
+}
+
 // The Team Board writes <statusDir>/<session id>.json on its first poll; Claude Code's early-access Mods API may not load it at all.
 export const BOARD_GRACE_MS = 30000
 const BOARD_LINE = "section-team: the Team Board did not load or is failing in this session (Claude Code's early-access Mods API); /team and the Mode picker are unavailable, and .team/mode.json still sets the mode."
@@ -109,7 +126,7 @@ export function boardCheck(home, sessionId, now = Date.now()) {
   return existsSync(join(statusDir(home), `${sessionId}.json`)) ? null : BOARD_LINE
 }
 
-// The mode check, the saved request and the board check: the notice and the pointer join with a blank line, a failed save is one more warning,
+// The mode check, the saved request (then the prune of old ones) and the board check: the notice and the pointer join with a blank line, a failed save or prune is one more warning,
 // and the board line comes last. git is asked whether it ignores .team/ (so everything under it) only for a long prompt, so a short one costs no extra process.
 export function promptCheck({ cwd, session_id: sessionId, prompt }, home = homedir()) {
   const root = projectRoot(cwd)
@@ -118,8 +135,9 @@ export function promptCheck({ cwd, session_id: sessionId, prompt }, home = homed
   const board = attempt('board check', () => boardCheck(home, sessionId))
   const mode = modeCheck(root, sessionId, home)
   const request = attempt('request save', () => saveRequest(root, prompt, savable(prompt) && isIgnored(root, '.team/')))
+  const pruned = request.value === null ? { warning: null } : attempt('request prune', () => pruneRequests(root))
   const parts = [mode.notice, request.value === null ? null : pointerText(request.value)].filter(part => part !== null)
-  const warnings = [...mode.warnings, request.warning, board.warning, board.value].filter(warning => warning !== null)
+  const warnings = [...mode.warnings, request.warning, pruned.warning, board.warning, board.value].filter(warning => warning !== null)
   return { notice: parts.length === 0 ? null : parts.join('\n\n'), warnings }
 }
 
