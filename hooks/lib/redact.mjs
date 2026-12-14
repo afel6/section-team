@@ -16,8 +16,8 @@ const BEARER = /\b(bearer)\s+[\w.~+/=-]{16,}/gi
 const BASIC = /\b(authorization:[ \t]*basic[ \t]+)([A-Za-z0-9+/]{8,}={0,2})/gi
 const WORD = /^[A-Z]?[a-z]+$/
 // Anthropic and OpenAI keys (sk-...), GitHub tokens (ghp_, gho_, ghu_, ghs_, ghr_, github_pat_), Slack tokens (xoxa-, xoxb-, xoxp-, xoxr-),
-// Google API keys (AIza...), Stripe secret keys (sk_live_, sk_test_) and AWS access key ids (AKIA...).
-const TOKEN = /\b(?:sk-[\w-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|xox[abpr]-[A-Za-z0-9-]{10,}|AIza[\w-]{35}|sk_(?:live|test)_[A-Za-z0-9]{16,}|AKIA[A-Z0-9]{16}\b)/g
+// Google API keys (AIza...), Stripe secret keys (sk_live_, sk_test_), AWS access key ids (AKIA...), GitLab tokens (glpat-) and npm tokens (npm_).
+const TOKEN = /\b(?:sk-[\w-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|xox[abpr]-[A-Za-z0-9-]{10,}|AIza[\w-]{35}|sk_(?:live|test)_[A-Za-z0-9]{16,}|AKIA[A-Z0-9]{16}\b|glpat-[\w-]{20,}|npm_[A-Za-z0-9]{30,})/g
 // A whole value of $NAME, $env:NAME, ${NAME}, ${a.b}, ${{ a.b }}, %NAME% or <name> is a variable or a placeholder, not a secret: the
 // patterns below that read a value leave it. Each pattern names what ends its value, so a secret that only starts with $, % or <
 // ("$ecret", a bcrypt hash, "%40bc", "${X:-literal}") is still redacted. In a command the placeholder may close a sentence or a
@@ -37,7 +37,11 @@ const URL_PASSWORD = new RegExp(String.raw`\b([a-z][a-z0-9+.-]{0,31}:\/\/[^\s:/?
 // A JSON string value whose key ends in a secret word ("password", "api_key", "accessToken"). A key that only holds one ("tokens",
 // "keywords", "key") stays, and so does a value that already holds a mark. Each value character is read one way only.
 const JSON_PAIR = new RegExp(String.raw`"([\w.-]{1,128})"(\s*:\s*)"${notAPlaceholder('"')}((?:[^"\\\r\n]|\\.)+)"`, 'g')
-const JSON_SECRET_NAME = /(?:password|passwd|secret|token|(?:api|access|auth|client|private|secret)[_-]?key)$/i
+// A bare pass or pwd counts only where no letter comes before it ("bypass" stays).
+const JSON_SECRET_NAME = /(?:password|passwd|secret|token|credentials?|(?:api|access|auth|client|private|secret)[_-]?key|(?<![a-z])(?:pass|pwd))$/i
+// A YAML line `name: value` with a secret name, alone on its line (it may start a list item). The value is the first word or one quoted
+// string; a trailing comment stays, and so do a placeholder and a value that already holds a mark.
+const YAML_PAIR = new RegExp(String.raw`^([ \t]*(?:-[ \t]+)?)(["']?)([\w.-]{1,128})\2(:[ \t]+)${notAPlaceholder('[ \t]*(?:#|$)')}("[^"\r\n]*"|'[^'\r\n]*'|[^\s"']\S*)`, 'gm')
 // One command: from its name to the end of the line, the next |, ;, & or backtick (a command quoted in Markdown ends there), or a
 // comma, colon or full stop before a space (prose that names the command goes on to other things). A quoted string is read whole so a
 // quoted value may hold them; a quote opens one only where a shell word starts (after a space, =, -p or -u), so the apostrophes in
@@ -57,7 +61,8 @@ const FLAG_VALUE = new RegExp(String.raw`(?<![\w-])(--(?:password|token)[ \t]{1,
 const PROSE_WORD = /^[A-Za-z]+[.,;:!?)]*$/
 // NAME=value: the name starts where no name character comes before it, so each run of name characters is tried once.
 const ASSIGNMENT = /(?<![\w.-])([\w.-]{1,128})=("[^"]*"|'[^']*'|\S+)/g
-const SECRET_NAME = /key|token|secret|password/i
+// pass and pwd count only after a separator (DB_PASS), so "pass=5" and the shell's PWD stay.
+const SECRET_NAME = /key|token|secret|password|passwd|credential|(?<=[_.-])(?:pass|pwd)(?![a-z])/i
 
 export function redact(text) {
   return String(text ?? '')
@@ -67,6 +72,7 @@ export function redact(text) {
     .replace(TOKEN, MARK)
     .replace(URL_PASSWORD, `$1${MARK}@`)
     .replace(JSON_PAIR, (whole, name, colon, value) => (JSON_SECRET_NAME.test(name) && !value.includes(MARK) ? `"${name}"${colon}"${MARK}"` : whole))
+    .replace(YAML_PAIR, (whole, lead, quote, name, colon, value) => (JSON_SECRET_NAME.test(name) && !value.includes(MARK) ? `${lead}${quote}${name}${quote}${colon}${MARK}` : whole))
     .replace(MYSQL_COMMAND, command => command.replace(MYSQL_PASSWORD, `$1${MARK}`))
     .replace(CURL_COMMAND, command => command.replace(CURL_PASSWORD, `$1${MARK}`))
     .replace(FLAG_VALUE, (whole, flag, value) => (PROSE_WORD.test(value) ? whole : `${flag}${MARK}`))
