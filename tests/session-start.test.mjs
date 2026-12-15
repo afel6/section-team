@@ -90,7 +90,7 @@ test('the injected brief hands per-job skills, uses notes, gates ungraded work a
   const brief = buildContext(repo(), tempHome())
   assert.ok(brief.startsWith('[section-team supervisor]'))
   assert.ok(brief.length < 10000, `brief is ${brief.length} chars`)
-  for (const phrase of ['Skills for this job:', 'at most 4', '`.team/notes/`', 'Do not relay anything that belongs in a note.', '`section-team:reviewer`', '`section-team:reviewer` replaces `code-reviewer` in this gate.', PASS_RULE, '/chats', '/team']) {
+  for (const phrase of ['Skills for this job:', 'at most 4', 'picked unasked', '+ skills loaded)', '`.team/notes/`', 'Do not relay anything that belongs in a note.', '`section-team:reviewer`', '`section-team:reviewer` replaces `code-reviewer` in this gate.', PASS_RULE, '/chats', '/team']) {
     assert.ok(brief.includes(phrase), `brief lacks: ${phrase}`)
   }
   assert.ok(!brief.includes('opens automatically'))

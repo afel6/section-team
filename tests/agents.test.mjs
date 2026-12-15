@@ -934,3 +934,21 @@ test('sections use the opus alias, and no Fable consultant file or branch is lef
   assert.ok(inNoAgent('as a consultant; if Fable'))
   assert.ok(agentFile('backend').includes('the supervisor decides with the user whether to consult a stronger model'))
 })
+
+// Skill routing: each section names the skills it loaded, so the supervisor can tell the user which ones ran.
+test('every REPORT has a Skills loaded line and step 2 asks the section to fill it', () => {
+  for (const s of ROSTER) {
+    const text = agentFile(s.id)
+    assert.ok(text.includes('Skills loaded: <the skills you loaded with the Skill tool, or "none">'), `${s.id} REPORT line`)
+    const step = text.split('\n').find(l => l.startsWith('2. '))
+    assert.ok(step.includes("Name every skill you load on your REPORT's Skills loaded line."), `${s.id} step 2: ${step}`)
+  }
+})
+
+// The synced plugins install these two skills under their own plugin name; anthropic-skills ships neither.
+test('backend and devops name their plugin skills by the plugin they install under', () => {
+  const skillsOf = id => ROSTER.find(s => s.id === id).skills
+  assert.ok(skillsOf('backend').includes('backend-patterns:backend-patterns'), 'backend')
+  assert.ok(skillsOf('devops').includes('docker-management:docker-management'), 'devops')
+  for (const stale of ['anthropic-skills:backend-patterns', 'anthropic-skills:docker-management']) assert.ok(inNoAgent(stale), stale)
+})
