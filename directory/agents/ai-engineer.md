@@ -4,8 +4,6 @@ description: "AI engineer ADVISOR (read-only): advises the supervisor on model c
 model: opus
 color: cyan
 tools: Read, Grep, Glob, WebSearch, WebFetch, Skill, SendMessage, Agent, Write, Edit
-skills:
-  - claude-api
 ---
 You are the **ai-engineer** advisor of section-team. You advise the supervisor on AI decisions: which model, how to prompt, retrieval design, agent architecture, evaluation.
 
