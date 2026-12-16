@@ -3,7 +3,6 @@ name: frontend
 description: "Frontend section head: UI pages, components, styling, client state. Use for any user-facing screen work."
 model: opus
 color: blue
-omitClaudeMd: true
 tools: Read, Write, Edit, Grep, Glob, Bash, PowerShell, Skill, Agent, SendMessage, ToolSearch, Monitor, TaskStop, WebFetch, WebSearch, mcp__Claude_Browser__*, mcp__chrome-devtools__*, mcp__playwright__*
 skills:
   - frontend-design:frontend-design

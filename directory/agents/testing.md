@@ -3,7 +3,6 @@ name: testing
 description: "Testing section head: unit, integration and e2e tests; owns final review and verification for multi-section tasks."
 model: opus
 color: cyan
-omitClaudeMd: true
 tools: Read, Write, Edit, Grep, Glob, Bash, PowerShell, Skill, Agent, SendMessage, ToolSearch, Monitor, TaskStop, WebFetch, WebSearch, mcp__Claude_Browser__*, mcp__chrome-devtools__*, mcp__playwright__*
 skills:
   - tdd-workflow
