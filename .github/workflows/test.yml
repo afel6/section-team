@@ -68,6 +68,9 @@ jobs:
       - name: Plugin validation
         if: ${{ !cancelled() }}
         run: npm run validate
+      - name: Directory plugin validation
+        if: ${{ !cancelled() }}
+        run: claude plugin validate --strict ./directory
 
   # A pull request to main that changes hooks/, agents/, brief/, skills/ or scripts/ must move the plugin.json version off the base branch's.
   version-bump:
