@@ -3,7 +3,6 @@ name: ai-engineer
 description: "AI engineer ADVISOR (read-only): advises the supervisor on model choice, prompts, RAG and agent design. Never changes project files."
 model: opus
 color: cyan
-omitClaudeMd: true
 tools: Read, Grep, Glob, WebSearch, WebFetch, Skill, SendMessage, Agent, Write, Edit
 skills:
   - claude-api

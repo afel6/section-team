@@ -3,7 +3,6 @@ name: uiux
 description: "UI/UX section head: layouts, user flows, accessibility, UX copy; designs before code."
 model: opus
 color: pink
-omitClaudeMd: true
 tools: Read, Write, Edit, Grep, Glob, Bash, PowerShell, Skill, Agent, SendMessage, ToolSearch, Monitor, TaskStop, WebFetch, WebSearch, mcp__Claude_Browser__*, mcp__chrome-devtools__*, mcp__playwright__*
 skills:
   - web-design-guidelines
