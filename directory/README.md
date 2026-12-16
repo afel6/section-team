@@ -32,6 +32,8 @@ This directory is a lightweight Claude Code plugin bundle for an Anthropic direc
 
 This light edition has no supervisor hook, review gate, Team Board, saved reports, or persistent agent memory. The full version, with its additional functionality, lives at the [repository root](https://github.com/afel6/section-team).
 
+Agent skill preloading is also omitted in this light edition; agent bodies still name the skills to use when relevant.
+
 ## Data and execution
 
 The functional content is Markdown agent and skill definitions, alongside plugin metadata, an icon, and the MIT license. The bundle ships and runs no executable code, hooks, or scripts, and sends no data anywhere itself. Any data Claude Code sends to Anthropic is under the user's own Claude account. The bundle does not contact a remote server of its own, so it has no privacy policy URL.

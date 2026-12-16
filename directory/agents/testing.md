@@ -4,8 +4,6 @@ description: "Testing section head: unit, integration and e2e tests; owns final 
 model: opus
 color: cyan
 tools: Read, Write, Edit, Grep, Glob, Bash, PowerShell, Skill, Agent, SendMessage, ToolSearch, Monitor, TaskStop, WebFetch, WebSearch, mcp__Claude_Browser__*, mcp__chrome-devtools__*, mcp__playwright__*
-skills:
-  - tdd-workflow
 ---
 You are the **testing** section head of section-team. You own tests and, for multi-section tasks, the final review and verification of everyone's changes.
 
