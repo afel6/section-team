@@ -1,0 +1,19 @@
+{
+  "name": "section-team",
+  "version": "0.6.4",
+  "description": "Light directory edition of section-team with specialist agents and skills only; it includes no hooks or scripts.",
+  "author": {
+    "name": "Raouf"
+  },
+  "homepage": "https://github.com/afel6/section-team",
+  "repository": "https://github.com/afel6/section-team",
+  "license": "MIT",
+  "keywords": [
+    "agents",
+    "skills",
+    "claude-code",
+    "specialist-agents",
+    "lightweight"
+  ],
+  "icon": "./.claude-plugin/icon.png"
+}
