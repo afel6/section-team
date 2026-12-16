@@ -8,7 +8,7 @@ A Claude Code plugin that turns every session into a **supervisor** of a small e
 
 *The board's office, drawn by the plugin's own code: one creature per builder section ([names](docs/how-it-works.md#team-board)).*
 
-Current version: 0.6.3. What changed: [CHANGELOG.md](CHANGELOG.md).
+Current version: 0.6.4. What changed: [CHANGELOG.md](CHANGELOG.md).
 
 ## Quickstart
 **Who it is for:** multi-area Node.js builds where you want a reviewer gate and saved reports, on a usage plan with room. Every job, even a question, wakes an Opus section, so it is not for Q&A or quick edits.
@@ -22,7 +22,7 @@ Current version: 0.6.3. What changed: [CHANGELOG.md](CHANGELOG.md).
 - **Every project:** `/plugin install section-team --marketplace afel6/section-team` (user scope: the supervisor in every project), then start a new session.
 - **Block pushes:** a hook refuses builders' push and destructive commands, best effort; your own session is not covered. To block it there, add `"permissions": {"deny": ["Bash(git push *)"]}` to `~/.claude/settings.json` ([limits, and the Windows PowerShell caveat](docs/how-it-works.md#enforce-the-no-push-rule-yourself)).
 - **Privacy:** skills.sh search is off by default; opt in with `SECTION_TEAM_SKILL_SEARCH=1` ([Network](#what-changes-in-your-sessions)).
-- **Pinned (recommended for teams):** `/plugin marketplace add afel6/section-team#section-team--v0.6.3`, then `/plugin install section-team@section-team` ([why](#install)).
+- **Pinned (recommended for teams):** `/plugin marketplace add afel6/section-team#section-team--v0.6.4`, then `/plugin install section-team@section-team` ([why](#install)).
 - **Turn it off:** `/team mode off` for one project (if the board does not load and `/team` is missing, put `{"mode": "off"}` in `.team/mode.json`), `claude plugin disable section-team@section-team` for every project, or `claude plugin uninstall section-team@section-team`, then `claude plugin marketplace remove section-team`, to remove it. Installed with `--scope local`? Add it to disable and uninstall. Off applies from your next session, `/clear` or `/compact` ([details](#turn-it-off-or-uninstall)).
 
 ## Cost and value
@@ -67,7 +67,7 @@ The grade is a same-model check, not calibrated against blind judges, and it ran
 
 Install with `/plugin install section-team --marketplace afel6/section-team`, or in two steps: `/plugin marketplace add afel6/section-team`, then `/plugin install section-team@section-team`.
 
-**Pin a release (recommended for teams).** Without a ref the marketplace serves `main`, which moves only at releases. Claude Code takes `#ref` on a GitHub source to pin a tag ([docs](https://code.claude.com/docs/en/plugins/install#add-a-marketplace)): `/plugin marketplace add afel6/section-team#section-team--v0.6.3`, then `/plugin install section-team@section-team`.
+**Pin a release (recommended for teams).** Without a ref the marketplace serves `main`, which moves only at releases. Claude Code takes `#ref` on a GitHub source to pin a tag ([docs](https://code.claude.com/docs/en/plugins/install#add-a-marketplace)): `/plugin marketplace add afel6/section-team#section-team--v0.6.4`, then `/plugin install section-team@section-team`.
 **Tested on:** Claude Code 2.1.318 to 2.1.345; outside that range session start prints a notice, once per CLI version. Live sessions ran only on Windows 11 and a cloud Linux machine; macOS has CI unit tests only.
 
 ### Turn it off or uninstall

@@ -628,11 +628,11 @@ test('the docs say the status file redacts recognised secrets in the request it 
 const DIRECT_TIER = '**Balanced direct tier (reverted: missed bar Q1)**'
 const AFTER_RC1 = '**Changed after the measured commit v0.6.0-rc.1**'
 const AFTER_RC1_COMMITS = ['fe9900c', '9e76662', '7dd5bf3', '54e50c3', 'ee3f36a', 'c6e65fd', '9cd74e7', '28fe0a9', 'f0a0efc', '486f01d']
-test('the changelog\'s 0.6.0 section follows 0.6.3, 0.6.2 and 0.6.1, grouped: the reverted direct tier first, the commits after rc.1 last', () => {
+test('the changelog\'s 0.6.0 section follows 0.6.4, 0.6.3, 0.6.2 and 0.6.1, grouped: the reverted direct tier first, the commits after rc.1 last', () => {
   const log = read('CHANGELOG.md')
   const headings = log.split('\n').filter(line => line.startsWith('## '))
-  assert.deepEqual(headings.slice(0, 5), ['## 0.6.3 (2026-12-15)', '## 0.6.2 (2026-12-14)', '## 0.6.1 (2026-12-14)', '## 0.6.0 (2026-12-14)', '## 0.5.1 (2026-11-22)'])
-  const next = log.split(`\n${headings[3]}\n`)[1].split('\n## ')[0]
+  assert.deepEqual(headings.slice(0, 6), ['## 0.6.4 (2026-12-16)', '## 0.6.3 (2026-12-15)', '## 0.6.2 (2026-12-14)', '## 0.6.1 (2026-12-14)', '## 0.6.0 (2026-12-14)', '## 0.5.1 (2026-11-22)'])
+  const next = log.split(`\n${headings[4]}\n`)[1].split('\n## ')[0]
   for (const group of ['Safety and trust', 'Behaviour', 'Board', 'Install and updates', 'Benchmark']) assert.ok(next.includes(`\n**${group}**\n`), group)
   assert.ok(!next.includes('(pending'), 'no placeholder left')
   const order = [DIRECT_TIER, '\n**Safety and trust**\n', 'tests-first rule in the project', AFTER_RC1].map(needle => next.indexOf(needle))
