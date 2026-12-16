@@ -2,6 +2,12 @@
 
 Each release's full notes are on the [GitHub releases page](https://github.com/afel6/section-team/releases).
 
+## 0.6.4 (2026-12-16)
+
+**Skills**
+
+- The `node-http` skill's frontmatter parses as YAML again: its description contained a colon followed by a space after "(no Express, Fastify or Koa)", which YAML rejects, so the colon is now a semicolon.
+
 ## 0.6.3 (2026-12-15)
 
 **Skills**
