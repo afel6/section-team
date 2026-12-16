@@ -1,6 +1,6 @@
 ---
 name: node-http
-description: "Rules for a Node.js HTTP server built on node:http itself (http.createServer, no Express, Fastify or Koa): requests Node answers on its own, client errors, CONNECT, Expect, pipelining, half-close, reading a declared body before replying, and in-process tests for them. For the backend section."
+description: Rules for a Node.js HTTP server built on node:http itself (http.createServer, no Express, Fastify or Koa); requests Node answers on its own, client errors, CONNECT, Expect, pipelining, half-close, reading a declared body before replying, and in-process tests for them. For the backend section.
 ---
 # node:http servers
 
