@@ -2,46 +2,30 @@
 name: alive-web
 description: Opt-in only. Rules for playful, animated or "alive" website UI (reactions, easter eggs, micro-interactions), used only when the user asked for that look in this chat or the project's brief. Never for dashboards, status views or the Team Board's cards. For the frontend and uiux sections.
 ---
+
 # Alive web: playful UI, safely
 
 Use this only when the user asked for playful, animated or "alive" UI on a website. Without that ask, keep motion to what the design already has. A status tool (dashboard, admin screen, the Team Board's cards) stays calm whatever the ask: there, playfulness goes only in a quiet corner.
 
 ## Readable first
+
 - Status, direction and the next action read at a glance with every animation paused. Motion never carries meaning alone: pair it with text or a colour that already says it.
 - Reactions answer something the user did (hover, focus, press, drag). Nothing plays on a timer next to content someone is reading.
-- Easter eggs are user-triggered, quiet and skippable: they never hide, cover or delay content, and nothing depends on finding them.
+- One playful element per view: the hero, the empty state, a corner widget or the loading moment. The rest stays calm.
+- Nothing playful covers, moves or delays a control, a form or text being read. Easter eggs hide behind an explicit gesture (a long press, a typed word), never behind a normal click.
 
-## Light and smooth
-- Animate only `transform` and `opacity`. Never animate width, height, top, left, margin or anything that triggers layout.
-- UI feedback finishes within about 300 ms; entrances ease out, exits are faster than entrances. Springs only where something follows the pointer.
-- No layout shift: reserve the space before anything appears; motion moves things with transforms inside space they already own.
-- No endless loops on content. A decorative idle loop is allowed only if it is slow, small, pauses when the page is hidden, and stops under reduced motion.
-- No scroll-jacking, no custom scroll physics, no WebGL or canvas unless the user asked for it by name.
+## Safe by default
 
-## Accessible
-- `@media (prefers-reduced-motion: reduce)`: remove non-essential motion; keep instant state changes. In Motion, wrap the app in `<MotionConfig reducedMotion="user">`.
-- Every pointer reaction also fires on keyboard focus (`:focus-visible`) or has a keyboard path; nothing is hover-only.
-- Keep focus rings visible and contrast at WCAG AA in every animation frame.
+- Respect the reduced-motion preference: with it on, reactions become instant state changes and ambient motion stops. Keep focus visible and keyboard paths working; every reaction has a keyboard equivalent or is decoration only.
+- Motion stays cheap: transform and opacity only, no layout thrash, and it pauses when the tab is hidden or the element is off-screen. Check frame rate on a mid-range phone, not only on a desktop.
+- No sound without an explicit user gesture, and never sound that cannot be stopped. No flashing above three times a second.
+- Playful copy still says what happened and what to do next. Errors, prices, dates and warnings stay plain.
+- Keep the playful layer removable: one switch turns it off, and the page works fully with it off.
 
-## Safe
-- No `eval`, `new Function`, `innerHTML` or `dangerouslySetInnerHTML` with text you did not write. No inline event-handler attributes.
-- Do not load remote executable code at runtime. Prefer libraries already present in the project; if Motion is needed, follow its official adding instructions only after explicit user approval, and let the project build bundle it.
-- Sandboxed elements (a Claude Code mod's `Text` with `isInteractive`) run no script and strip event attributes. There, use only CSS `:hover`/`:active`/`:focus-visible` (with `tabindex="0"`), CSS transitions and keyframes, SMIL (`begin` on an element id's event) and `<title>` tooltips; size it with the `width`/`height` props (without them the desktop app draws it about 300 px wide; a pane gives its size in cells, 8.4 by 20 CSS px each on the desktop app); keep the source under 131,072 characters.
+## Working with what is there
 
-## The stack, when present
-- Design quality: the `impeccable` skill. Use its text only; never execute its launcher or event automation.
-- Animation craft: Emil Kowalski's `emil` plugin: `emil:animate`, `emil:review-animations`, `emil:animation-performance`, `emil:fix-layout-shift`, `emil:gestures`, `emil:interrupt-ui`, `emil:remove-animations`.
-- Library: Motion (MIT), only in a website project that opted in and only for what CSS cannot do well (gestures, layout and exit animations, springs). Follow Motion's [official adding instructions](https://motion.dev/docs/react-installation) only after explicit user approval, pinning the current major, and review any downloaded code. Never run downloaded code until after review and explicit user approval. Import from `motion/react` or `motion`. Never add it to the Team Board, a dashboard or a sandboxed `Svg`.
-- Skip any part that is not installed; these rules still apply.
+Work with the tools the project already has. If a needed effect truly needs something the project does not have, stop and ask the user first, with the reason and the cost; never bring in outside code on your own, and never pull code from the web into the page.
 
-## Before you call it done
-- Emulate reduced motion and check that nothing essential is lost.
-- Tab through every new interaction.
-- Record a performance trace of the busiest interaction: no long tasks and no layout shift from the motion.
-- If Motion was added, report the bundle-size change.
+## Checks
 
-## Switching it on and off
-- On: the user asks for playful or animated UI for this website, in the chat or the project's brief.
-- Off: the user asks for calm or no animation; remove the effects (Emil's `remove-animations` helps). The user's reduced-motion setting always wins.
-
-Sources: own rules, no third-party text copied. The name comes from Daniel Yerushalmi's MIT-licensed `alive-web` skill, which this does not include.
+Before handing back: reduced-motion on, keyboard only, small screen, slow network, and the playful layer switched off. Report what each check showed.
