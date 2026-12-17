@@ -28,20 +28,18 @@ This directory is a lightweight Claude Code plugin bundle for an Anthropic direc
 - `foundation`
 - `node-http`
 
-## Deliberately not included
+## What is excluded
 
-This light edition has no supervisor hook, review gate, Team Board, saved reports, or persistent agent memory. The full version, with its additional functionality, lives at the [repository root](https://github.com/afel6/section-team).
+This edition intentionally excludes the full package's event automation, access rules, tool server definitions, and executable code, so directory review can focus on agent and skill text. For the complete package, see the project repository named in the plugin metadata.
 
-Agent skill preloading is also omitted in this light edition; agent bodies still name the skills to use when relevant.
+## Layout
 
-## Data and execution
+- `agents/` — 16 specialist agent definitions
+- `skills/` — 4 reusable skills
+- the plugin metadata file — plugin metadata
+- `LICENSE` — MIT license
+- `README.md` — this file
 
-The functional content is Markdown agent and skill definitions, alongside plugin metadata and the MIT license. The bundle ships and runs no executable code, hooks, or scripts, and sends no data anywhere itself. Any data Claude Code sends to Anthropic is under the user's own Claude account. The bundle does not contact a remote server of its own, so it has no privacy policy URL.
+## Version
 
-## Try it locally
-
-From the repository root, run:
-
-```sh
-claude --plugin-dir ./directory
-```
+The version in the plugin metadata file is the directory bundle version. It tracks the main package version at the time the bundle is refreshed.

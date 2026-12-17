@@ -1,8 +1,8 @@
 {
   "name": "afel6-specialist-team",
   "displayName": "afel6 Specialist Team",
-  "version": "0.6.8",
-  "description": "Light directory edition of afel6 Specialist Team with specialist agents and skills only; it includes no hooks or scripts.",
+  "version": "0.6.9",
+  "description": "Light directory edition of afel6 Specialist Team with specialist agents and skills only; it includes no event automation or executable code.",
   "author": {
     "name": "Raouf"
   },
