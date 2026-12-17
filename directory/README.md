@@ -1,4 +1,4 @@
-# section-team — light directory edition
+# afel6 Specialist Team — light directory edition
 
 This directory is a lightweight Claude Code plugin bundle for an Anthropic directory submission. It contains specialist agent definitions and skills only.
 
