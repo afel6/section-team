@@ -2,7 +2,7 @@
   "name": "afel6-specialist-team",
   "displayName": "afel6 Specialist Team",
   "version": "0.6.7",
-  "description": "Light directory edition of afel6 Specialist Team with specialist agents and skills only; it includes no hooks, no permissions block, and no MCP servers.",
+  "description": "Light directory edition of afel6 Specialist Team with specialist agents and skills only; it includes no hooks or scripts.",
   "author": {
     "name": "Raouf"
   },
