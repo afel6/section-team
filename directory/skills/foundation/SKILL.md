@@ -20,11 +20,11 @@ Write `.team/notes/foundation.md`, under 150 lines, with:
 - API and interface contracts;
 - for each request that waits on an outside call, what it reads again before it writes;
 - auth and security needs;
-- build order as vertical slices, each with a check that proves it done, the sections it wakes (the security section for a slice that touches auth, payments, uploads or secrets) and whether it can be built beside another slice;
+- build order as vertical slices, each with a check that proves it done, the sections it wakes (the security section for a slice that touches auth, payments, uploads or private values) and whether it can be built beside another slice;
 - test plan, including the critical end-to-end flows;
 - quality targets that apply (performance, accessibility, recovery, operations), each with a number or a check;
 - deploy and migration rules;
-- commit policy.
+- change policy.
 
 Add a line for it, and one for `.team/notes/plan.md` once you keep it, to `.team/notes/INDEX.md`.
 
