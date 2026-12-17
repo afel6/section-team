@@ -36,7 +36,7 @@ Agent skill preloading is also omitted in this light edition; agent bodies still
 
 ## Data and execution
 
-The functional content is Markdown agent and skill definitions, alongside plugin metadata, an icon, and the MIT license. The bundle ships and runs no executable code, hooks, or scripts, and sends no data anywhere itself. Any data Claude Code sends to Anthropic is under the user's own Claude account. The bundle does not contact a remote server of its own, so it has no privacy policy URL.
+The functional content is Markdown agent and skill definitions, alongside plugin metadata and the MIT license. The bundle ships and runs no executable code, hooks, or scripts, and sends no data anywhere itself. Any data Claude Code sends to Anthropic is under the user's own Claude account. The bundle does not contact a remote server of its own, so it has no privacy policy URL.
 
 ## Try it locally
 
