@@ -4,10 +4,10 @@ description: Opt-in only. Rules for playful, animated or "alive" website UI (rea
 ---
 # Alive web: playful UI, safely
 
-Use this only when the user asked for playful, animated or "alive" UI on a website. Without that ask, keep motion to what the design already has. A status tool (dashboard, admin screen, the Team Board's cards) stays calm whatever the ask: there, playfulness goes only in a decorative corner such as the office picture.
+Use this only when the user asked for playful, animated or "alive" UI on a website. Without that ask, keep motion to what the design already has. A status tool (dashboard, admin screen, the Team Board's cards) stays calm whatever the ask: there, playfulness goes only in a quiet corner.
 
 ## Readable first
-- Status, direction and the next action read at a glance with every animation paused. Motion never carries meaning alone: pair it with text, an icon or a colour that already says it.
+- Status, direction and the next action read at a glance with every animation paused. Motion never carries meaning alone: pair it with text or a colour that already says it.
 - Reactions answer something the user did (hover, focus, press, drag). Nothing plays on a timer next to content someone is reading.
 - Easter eggs are user-triggered, quiet and skippable: they never hide, cover or delay content, and nothing depends on finding them.
 
@@ -26,7 +26,7 @@ Use this only when the user asked for playful, animated or "alive" UI on a websi
 ## Safe
 - No `eval`, `new Function`, `innerHTML` or `dangerouslySetInnerHTML` with text you did not write. No inline event-handler attributes.
 - Do not load remote executable scripts at runtime. Prefer libraries already present in the project; if Motion is needed, follow its official installation instructions only after explicit user approval, and let the project build bundle it.
-- Sandboxed drawings (a Claude Code mod's `Svg` with `isInteractive`) run no script and strip event attributes. There, use only CSS `:hover`/`:active`/`:focus-visible` (with `tabindex="0"`), CSS transitions and keyframes, SMIL (`begin` on an element id's event) and `<title>` tooltips; size it with the `width`/`height` props (without them the desktop app draws it about 300 px wide; a pane gives its size in cells, 8.4 by 20 CSS px each on the desktop app); keep the source under 131,072 characters.
+- Sandboxed elements (a Claude Code mod's `Text` with `isInteractive`) run no script and strip event attributes. There, use only CSS `:hover`/`:active`/`:focus-visible` (with `tabindex="0"`), CSS transitions and keyframes, SMIL (`begin` on an element id's event) and `<title>` tooltips; size it with the `width`/`height` props (without them the desktop app draws it about 300 px wide; a pane gives its size in cells, 8.4 by 20 CSS px each on the desktop app); keep the source under 131,072 characters.
 
 ## The stack, when installed
 - Design quality: the `impeccable` skill. Use its text only; never execute its launcher or hooks.
