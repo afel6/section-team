@@ -200,9 +200,14 @@ const assertSystemMessage = (result, message, label = 'hook output') => {
   assert.equal(result.stdout, JSON.stringify({ systemMessage: message }), label)
 }
 
+// The runs of the hook below are of sections in auto mode, whose hand-back was judged on its call: what a stop saves and says does not hang on the gate then.
+// What the hook does with a hand-back that is made by the stop is in stop-handback.test.mjs.
+const AUTO_STOP = { hook_event_name: 'SubagentStop', permission_mode: 'auto' }
+
 test('hook end to end: a good run is silent, input that is not JSON gets one skipped line, a non-section event stays silent', () => {
   const dir = tempDir()
-  const ok = spawnSync(process.execPath, [SCRIPT], { input: JSON.stringify({ hook_event_name: 'SubagentStop', agent_type: 'section-team:docs', cwd: dir, last_assistant_message: '## REPORT · docs\nStatus: done\n' }), encoding: 'utf8' })
+  const good = { ...AUTO_STOP, agent_type: 'section-team:docs', cwd: dir, last_assistant_message: '## REPORT · docs\nStatus: done\n' }
+  const ok = spawnSync(process.execPath, [SCRIPT], { input: JSON.stringify(good), encoding: 'utf8' })
   assert.equal(ok.status, 0)
   assert.equal(ok.stdout, '')
   assert.ok(existsSync(join(dir, '.team', 'reports')))
@@ -237,14 +242,14 @@ test('a section event with no usable project dir prints one skipped line naming 
     ['docs', { agent_type: 'section-team:docs', last_assistant_message: docsReport }],
   ]
   for (const [id, event] of cases) {
-    const input = JSON.stringify({ hook_event_name: 'SubagentStop', ...event })
+    const input = JSON.stringify({ ...AUTO_STOP, ...event })
     assertSystemMessage(spawnSync(process.execPath, [SCRIPT], { input, encoding: 'utf8' }), noCwdMessage(id), input)
   }
 })
 
 test('a section event with a relative cwd writes nothing into the hook process folder', () => {
   const folder = tempDir()
-  const input = JSON.stringify({ hook_event_name: 'SubagentStop', agent_type: 'section-team:backend', cwd: '.', last_assistant_message: REPORT })
+  const input = JSON.stringify({ ...AUTO_STOP, agent_type: 'section-team:backend', cwd: '.', last_assistant_message: REPORT })
   const run = spawnSync(process.execPath, [SCRIPT], { input, encoding: 'utf8', cwd: folder, env: process.env })
   assertSystemMessage(run, noCwdMessage('backend'))
   assert.deepEqual(readdirSync(folder), [], 'a REPORT was written into the hook process folder')
@@ -253,16 +258,18 @@ test('a section event with a relative cwd writes nothing into the hook process f
 
 const UNGRADED = '## REPORT · backend · 2026-10-12 14:32\nStatus: done\nJob: login api\nChanged: src/api.mjs\nQuality: n/a (no code)\n'
 
-test('every section REPORT is saved, graded or not: the gate runs at handback, not at stop', () => {
+test('in auto mode every section REPORT is saved, graded or not: the gate judged the hand-back on its call', () => {
   const dir = tempDir()
-  const run = spawnSync(process.execPath, [SCRIPT], { input: JSON.stringify({ hook_event_name: 'SubagentStop', agent_type: 'section-team:backend', stop_hook_active: false, cwd: dir, last_assistant_message: UNGRADED }), encoding: 'utf8' })
+  const input = JSON.stringify({ ...AUTO_STOP, agent_type: 'section-team:backend', stop_hook_active: false, cwd: dir, last_assistant_message: UNGRADED })
+  const run = spawnSync(process.execPath, [SCRIPT], { input, encoding: 'utf8' })
   assert.equal(run.status, 0)
   assert.equal(run.stdout, '')
   assert.ok(existsSync(join(dir, '.team', 'reports')))
 })
 
 const UNGRADED_STATUS = '## REPORT · backend · 2026-10-12 14:32\nStatus: ungraded\nJob: login api\nChanged: src/api.mjs\nProblems: no Agent tool, so the reviewer gate could not run\n'
-const runHook = event => spawnSync(process.execPath, [SCRIPT], { input: JSON.stringify({ hook_event_name: 'SubagentStop', agent_type: 'section-team:backend', ...event }), encoding: 'utf8' })
+const runHook = event =>
+  spawnSync(process.execPath, [SCRIPT], { input: JSON.stringify({ ...AUTO_STOP, agent_type: 'section-team:backend', ...event }), encoding: 'utf8' })
 
 test('a REPORT with Status: ungraded is saved, by the function and by the hook', () => {
   const dir = tempDir()
@@ -346,7 +353,7 @@ test('without CLAUDE_PROJECT_DIR a session in a repo subfolder saves at the repo
 
 test('with CLAUDE_PROJECT_DIR set, a section event without a cwd is not skipped: the hook saves the REPORT there', () => {
   const project = tempDir()
-  const event = { agent_type: 'section-team:backend', last_assistant_message: REPORT }
+  const event = { permission_mode: 'auto', agent_type: 'section-team:backend', last_assistant_message: REPORT }
   assert.equal(skipNotice(event, { CLAUDE_PROJECT_DIR: project }), null)
   const run = spawnSync(process.execPath, [SCRIPT], { input: JSON.stringify(event), encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: project } })
   assert.equal(run.status, 0)
@@ -418,7 +425,7 @@ test('an off project with a committed mode.json and no ignore for .team/ saves n
   const said = []
   assert.equal(saveFromEvent({ agent_type: 'section-team:backend', cwd: dir, last_assistant_message: REPORT }, NOW, {}, line => said.push(line)), null)
   assert.deepEqual(said, [OFF_UNIGNORED])
-  const input = JSON.stringify({ hook_event_name: 'SubagentStop', agent_type: 'section-team:backend', cwd: dir, last_assistant_message: REPORT })
+  const input = JSON.stringify({ ...AUTO_STOP, agent_type: 'section-team:backend', cwd: dir, last_assistant_message: REPORT })
   assertSystemMessage(spawnSync(process.execPath, [SCRIPT], { input, encoding: 'utf8' }), OFF_UNIGNORED)
   assert.equal(existsSync(join(dir, '.team', 'reports')), false)
   assert.equal(execFileSync('git', ['-C', dir, 'status', '--porcelain'], { encoding: 'utf8' }), '', 'the tree stays clean')

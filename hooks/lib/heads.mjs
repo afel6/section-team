@@ -1,10 +1,10 @@
-import { closeSync, fstatSync, mkdirSync, openSync, readFileSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { performance } from 'node:perf_hooks'
-import { hasFinished, isPathPart, subagentBase, subagentsDir, tailEntries } from './head-context.mjs'
+import { hasFinished, isPathPart, subagentBase, subagentsDir, tailEntries, transcriptOf } from './head-context.mjs'
 import { modeRecordDir } from './mode-record.mjs'
 import { sectionIdFromType } from './report.mjs'
-import { textOf } from './transcript.mjs'
+import { readRows, startsJob, textOf } from './transcript.mjs'
 
 // The live-head registry: at most one working head per builder type in a session. The session's subagent meta files show the heads
 // Claude Code started; a reservation per session and type, <home>/.claude/section-team/heads/<session>.<type>.json holding
@@ -86,6 +86,47 @@ export function markStopped(e, home, now = Date.now()) {
   if (!isPathPart(e.session_id) || !isPathPart(e.agent_id)) return
   mkdirSync(modeRecordDir(home), { recursive: true })
   writeFileSync(stopFile(home, e.session_id, e.agent_id), JSON.stringify({ at: now }))
+}
+
+// Where the refusals of the hand-back a head stops with are counted: beside its stop's note, so the count needs no transcript.
+const refusalFile = (home, sessionId, agentId) => join(modeRecordDir(home), `${sessionId}.${agentId}.refused.json`)
+
+// When the current job of the head e.agent_id began, or NaN when its transcript does not tell: there is none, it cannot be read, or that row has no time.
+function jobBeganAt(e) {
+  try {
+    return timeOf(readRows(transcriptOf(e, e.agent_id)).entries.findLast(startsJob))
+  } catch {
+    return NaN
+  }
+}
+
+// The refusals a count file holds for the job that began at began: 0 when there is no file, or when the job began after the last refusal in it, since
+// those were of a job that was interrupted. A file that cannot be read or is damaged throws.
+function refusalsIn(file, began) {
+  if (!existsSync(file)) return 0
+  const noted = parsed(readFileSync(file, 'utf8'))
+  if (!Number.isInteger(noted?.count) || noted.count < 0) throw new Error('the count is damaged')
+  return began > noted.at ? 0 : noted.count
+}
+
+// Counts one more refusal of the hand-back the head e.agent_id stops with: true, or false when max are counted already. Throws when it cannot count.
+// The time beside the count is never before the job's own start, so a clock that was set back does not start the count again.
+export function countRefusal(e, max, home) {
+  if (!isPathPart(e.session_id) || !isPathPart(e.agent_id)) throw new Error('no usable session or agent id')
+  const file = refusalFile(home, e.session_id, e.agent_id)
+  const began = jobBeganAt(e)
+  const count = refusalsIn(file, began)
+  if (count >= max) return false
+  mkdirSync(modeRecordDir(home), { recursive: true })
+  writeFileSync(file, JSON.stringify({ count: count + 1, at: Math.max(Date.now(), began || 0) }))
+  return true
+}
+
+// Ends the count when a stop of that head goes through, so its next job starts with none.
+export function clearRefusals(e, home) {
+  if (!isPathPart(e.session_id) || !isPathPart(e.agent_id)) return
+  const file = refusalFile(home, e.session_id, e.agent_id)
+  if (existsSync(file)) unlinkSync(file)
 }
 
 // Where a session's last start or resume is noted, beside its mode record too.

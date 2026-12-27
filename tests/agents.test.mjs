@@ -273,6 +273,12 @@ test('both reviewer files say how to grade with no packet, and to read an LFS fi
   }
 })
 
+// wrong implementation: the link opened in the packet folder, so the file behind it, which can lie outside the checkout, is read and graded in its place
+test('both reviewer files say that a changed link is graded by its target text and never followed', () => {
+  const link = 'A changed path that is a link is graded by its target text, which `git show <tree>:<path>` prints; it is never followed.'
+  for (const file of REVIEWER_FILES) assert.ok(reviewerText(file).includes(link), file)
+})
+
 // wrong implementation: the reviewer told to read the checkout, which may have moved on since the packet; or to list the changes with a plain git diff,
 // which leaves out every new file; HEAD taken for the start of a job that commits its work, though the packet has the tree from before it; or a call for the
 // changed lines that names no path, which prints a new file with a secret too

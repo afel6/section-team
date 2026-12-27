@@ -163,6 +163,15 @@ export function projectTop(dir) {
   throw new PacketError('not_a_repo', OUTSIDE_GIT)
 }
 
+// The tree of the commit HEAD names in the checkout that holds dir, or null when there is no commit yet or git cannot tell.
+export function headTree(dir) {
+  try {
+    return `git-tree:${git(dir, ['rev-parse', 'HEAD^{tree}']).stdout.trim()}`
+  } catch {
+    return null
+  }
+}
+
 // The one-line message for treeId's error, with the reason when there is one: the time was up, or git's first error: or fatal: line, else its whole
 // text, which names the path git stopped at.
 export function treeFailure(err) {
@@ -238,11 +247,23 @@ function extract(top, hex, sliceDir, dir) {
   return pointers
 }
 
+// A link's target text as bytes, or null when Node cannot read it: the tar of Git for Windows writes a link in another form when its target is not there,
+// and Node with libuv below 1.52 gives EINVAL for that form.
+function targetOf(file) {
+  try {
+    return readlinkSync(file, { encoding: 'buffer' })
+  } catch (err) {
+    if (err?.code !== 'EINVAL') throw err
+    return null
+  }
+}
+
 const LFS_POINTER = 'version https://git-lfs.github.com/spec/v1'
 // A written file's size, git blob id (what git hash-object --no-filters gives), read a chunk at a time, and whether it is a Git LFS pointer. A symlink's
-// blob is its target text, as git stores mode 120000, so a link is never followed.
+// blob is its target text, as git stores mode 120000, so a link is never followed; one that Node cannot read has no blob.
 function blobOf(file, link, algorithm) {
-  const target = link ? readlinkSync(file, { encoding: 'buffer' }) : null
+  const target = link ? targetOf(file) : null
+  if (link && target === null) return { size: 0, blob: null, isPointer: false }
   const size = link ? target.length : statSync(file).size
   const hash = createHash(algorithm).update(`blob ${size}\0`)
   let start = null
@@ -255,23 +276,35 @@ function blobOf(file, link, algorithm) {
   return { size, blob: hash.digest('hex'), isPointer: start === LFS_POINTER }
 }
 
+// Whether the link at file leads where the target git stored in blob does, by the two texts alone: nothing follows the link. On Windows tar writes a target
+// that is there in Windows' own way (sub\in.txt for ./sub/in.txt), so its bytes differ from git's; elsewhere it writes the bytes git stored. A target that
+// runs through another link it writes as the place that one leads to, so such a link keeps its label though it is as git has it.
+function isSameTarget(top, file, blob) {
+  if (process.platform !== 'win32') return false
+  const leadsTo = target => resolve(dirname(file), target)
+  return leadsTo(readlinkSync(file)) === leadsTo(git(top, ['cat-file', 'blob', blob]).stdout)
+}
+
 // The files below a folder as directory entries. A link is one entry and is never followed, which Node's own recursive listing does: a link to a folder
 // above it would be walked again and again, and one that leads out of the packet would list files that are not in it.
 const filesBelow = at => readdirSync(at, { withFileTypes: true }).flatMap(entry => (entry.isDirectory() ? filesBelow(join(at, entry.name)) : [entry]))
 
 // Each written file's blob against the tree's, and the two file sets. Gives labels, never an error: packet_bytes_mismatch (an eol attribute, a file the
-// tree lacks) or packet_file_missing (export-ignore, or a Git LFS pointer that extract could get no content for).
-function verify(dir, files, algorithm, pointers) {
+// tree lacks, a link that Node cannot read) or packet_file_missing (export-ignore, or a Git LFS pointer that extract could get no content for).
+function verify(top, dir, files, algorithm, pointers) {
   const want = new Map(files.map(file => [file.path, file.blob]))
   const written = filesBelow(dir)
     .map(entry => ({ path: relative(dir, join(entry.parentPath, entry.name)).split(sep).join('/'), link: entry.isSymbolicLink() }))
   const labels = []
   let bytes = 0
   for (const { path, link } of written) {
-    const { size, blob, isPointer } = blobOf(join(dir, path), link, algorithm)
+    const file = join(dir, path)
+    const stored = want.get(path)
+    const { size, blob, isPointer } = blobOf(file, link, algorithm)
+    const isComparable = link && blob !== null && stored !== undefined
     bytes += size
     if (pointers && isPointer) labels.push({ label: 'packet_file_missing', path })
-    else if (want.get(path) !== blob) labels.push({ label: 'packet_bytes_mismatch', path })
+    else if (stored !== blob && !(isComparable && isSameTarget(top, file, stored))) labels.push({ label: 'packet_bytes_mismatch', path })
   }
   const present = new Set(written.map(file => file.path))
   for (const file of files) if (!present.has(file.path)) labels.push({ label: 'packet_file_missing', path: file.path })
@@ -514,7 +547,7 @@ function fillSlice({ top, area, sliceDir, job, slice, tree, hex, files, baseTree
   mkdirSync(join(sliceDir, 'checks'))
   ignoreArea(area)
   const pointers = files.length > 0 && extract(top, hex, sliceDir, dir) // git archive refuses a pathspec that matches no file
-  const { labels: fileLabels, bytes } = verify(dir, files, algorithmOf(hex), pointers)
+  const { labels: fileLabels, bytes } = verify(top, dir, files, algorithmOf(hex), pointers)
   const changed = baseTree === null ? null : changedLines(top, parseDigest(baseTree, 'git-tree'), hex)
   const labels = baseTree !== null && changed === null ? [...fileLabels, { label: 'base_tree_missing', path: null }] : fileLabels
   const tokens = Math.floor(bytes / BYTES_PER_TOKEN)

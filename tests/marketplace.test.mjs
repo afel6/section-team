@@ -36,6 +36,15 @@ test('the README and the top changelog entry name the plugin.json version, and t
   assert.match(top, new RegExp(`^## ${version.replaceAll('.', '\\.')} \\(\\d{4}-\\d{2}-\\d{2}\\)$`), top)
 })
 
+// wrong implementation: a release that raises the version and leaves a pin behind, so a team that pins as it is told gets an old release
+test('every pin in the README and SECURITY.md names the plugin.json version', () => {
+  const { version } = read('../.claude-plugin/plugin.json')
+  for (const [path, count] of Object.entries({ '../README.md': 2, '../SECURITY.md': 1 })) {
+    const pins = [...text(path).matchAll(/#section-team--v([^`\s]+)/g)].map(match => match[1])
+    assert.deepEqual(pins, Array(count).fill(version), path)
+  }
+})
+
 // Claude Code ignores permissionMode, hooks, mcpServers and initialPrompt in a plugin agent (docs: plugins/components,
 // "Frontmatter fields in plugin agents"), so any other key would be a setting that silently does nothing.
 test('every plugin agent uses only the frontmatter keys Claude Code reads for plugin agents', () => {

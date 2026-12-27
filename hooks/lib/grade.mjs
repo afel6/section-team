@@ -1,9 +1,9 @@
 import { realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { resolve } from 'node:path'
-import { contentOf, subagentBase } from './head-context.mjs'
+import { HANDBACK_TOOL, contentOf, transcriptOf } from './head-context.mjs'
 import { citationIn } from './packet.mjs'
-import { readRows } from './transcript.mjs'
+import { readRows, startsJob } from './transcript.mjs'
 
 export const REVIEWER_TYPE = 'section-team:reviewer'
 // The kit's reviewer: the same agent and pass mark, installed by the kit plugin, so its type carries the kit's namespace.
@@ -25,6 +25,9 @@ const toolUsesOf = entry => (entry?.type === 'assistant' ? contentOf(entry).filt
 const isReviewerCall = part =>
   part?.type === 'tool_use' && (part.name === 'Agent' || part.name === 'Task') && REVIEWER_TYPES.includes(part.input?.subagent_type)
 const textOf = content => (Array.isArray(content) ? content.map(part => part?.text ?? '').join('\n') : String(content ?? ''))
+// The ids of the calls whose result is an error.
+const failedCalls = rows =>
+  new Set(rows.flatMap(contentOf).filter(part => part?.type === 'tool_result' && part.is_error === true).map(part => part.tool_use_id))
 // What stands before the last /.team/ of a path.
 const CHECKOUT_OF = /^(.+)[\\/]\.team[\\/]/is
 
@@ -41,7 +44,7 @@ function checkoutKey(checkout) {
 // /.team/), and one that cites none only when it is the last of all. Each is { id, at, cited, checkout, key }: the call's id and row, what its prompt cites
 // (citationIn) and that checkout, null without one. A call whose result is an error, one the Agent entry refused, started no reviewer.
 export function reviewsOf(rows) {
-  const failed = new Set(rows.flatMap(contentOf).filter(part => part?.type === 'tool_result' && part.is_error === true).map(part => part.tool_use_id))
+  const failed = failedCalls(rows)
   const calls = rows.flatMap((row, at) => toolUsesOf(row).filter(part => isReviewerCall(part) && !failed.has(part.id)).map(({ id, input }) => {
     const cited = citationIn(input.prompt)
     const path = cited.folder ?? cited.gap
@@ -152,8 +155,20 @@ function transcriptEntries(file) {
 
 // The section's own transcript as { entries, skipped }, or null when it cannot be found or read.
 function ownRows(e) {
-  const base = subagentBase(e, e?.agent_id)
-  return base === null ? null : transcriptEntries(`${base}.jsonl`)
+  const file = transcriptOf(e, e?.agent_id)
+  return file === null ? null : transcriptEntries(file)
+}
+
+// The tools a section hands back by: SubagentHandback, and StructuredOutput when a workflow started it with an output schema.
+const HANDBACK_TOOLS = Object.freeze([HANDBACK_TOOL, 'StructuredOutput'])
+
+// Whether the section has handed back its current job by one of these tools: its own transcript shows such a call since the job began, and no error as its
+// result (that one was refused). A transcript that cannot be read shows none.
+export function handedBack(e) {
+  const rows = ownRows(e)?.entries ?? []
+  const job = rows.slice(rows.findLastIndex(startsJob) + 1)
+  const failed = failedCalls(job)
+  return job.flatMap(toolUsesOf).some(part => HANDBACK_TOOLS.includes(part.name) && !failed.has(part.id))
 }
 
 // The verdict for a REPORT whose grade the section's own transcript does not back. quality is the REPORT's grade;

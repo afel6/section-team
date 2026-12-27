@@ -10,6 +10,8 @@ import { CLI, ENOTDIR_STAT, JOB, cli, commitAll, newRepo, onlyGap, packetFiles, 
 
 // A build that gives no packet: its message, its GAP record, and the line that starts a reviewer without one.
 
+delete process.env.CLAUDE_PROJECT_DIR // each test says itself which project a build is run for
+
 // An environment with one variable replaced in any letter case (Windows reads Path as PATH).
 const envWith = (name, value) => ({ ...Object.fromEntries(Object.entries(process.env).filter(([key]) => key.toUpperCase() !== name)), [name]: value })
 // The Packet line for a reviewer after the failed build whose one GAP record lies under root, and the build's own line, which ends with it.
@@ -18,6 +20,9 @@ const noneLine = root => {
   return `Packet: none ${join(root, '.team', 'gaps', 'packet', `${id.slice('jcs-sha256:'.length)}.json`)} ${id}`
 }
 const failedLine = (message, root) => `packet: ${message}; start the reviewer with the line \`${noneLine(root)}\`\n`
+// The line of a build outside git whose project is no checkout, and of one that cannot tell the project.
+const OUTSIDE = 'packet: the folder is not inside a git checkout; outside git, start the reviewer without a Packet line'
+const NO_PROJECT = `${OUTSIDE}; when the project is a git checkout, build the packet of that checkout and cite it instead\n`
 // The Agent entry's refusal of a reviewer started from dir with this line in its prompt, or null when it lets it start.
 function entryRefusal(dir, line = '') {
   const tool_input = { subagent_type: 'section-team:reviewer', prompt: `Grade a.txt.\n${line}\n` }
@@ -102,11 +107,10 @@ const gitWithoutTar = () => {
 // is not the one the Agent entry takes
 test('P7-16 no checkout, no git, no tar and a packet folder that cannot be written each give one line, exit 1 and a GAP record', t => withTemp(root => {
   const expectOne = (result, line) => assert.deepEqual([result.status, result.stdout, result.stderr], [1, '', line])
-  const outsideGit = 'packet: the folder is not inside a git checkout; outside git, start the reviewer without a Packet line'
   for (const [name, env] of [['plain', process.env], ['plain-no-git', envWith('PATH', '')]]) {
     const plain = join(root, name)
     mkdirSync(plain)
-    expectOne(cli(['build', plain], { cwd: root, env }), `${outsideGit}\n`)
+    expectOne(cli(['build', plain], { cwd: root, env }), NO_PROJECT)
     const { at, id, ...gap } = onlyGap(plain)
     assert.deepEqual(gap, { v: 1, kind: 'gap', source: 'packet', action: 'build', code: 'not_a_repo', job: null })
     assert.equal(new Date(at).toISOString(), at)
@@ -253,11 +257,45 @@ test("where git refuses a checkout, the error has git's reason and the .git's fo
     assert.equal(entryRefusal(dir, line), null, `${what}: ${line}`)
     rmSync(join(checkoutOf(dir), '.team'), { recursive: true })
   }
-  const outside = cli(['build', '.'], { cwd: plain, env: own })
-  assert.equal(outside.stderr, 'packet: the folder is not inside a git checkout; outside git, start the reviewer without a Packet line\n')
+  assert.equal(cli(['build', '.'], { cwd: plain, env: own }).stderr, NO_PROJECT)
   assert.equal(entryRefusal(plain), null)
   const relative = cli(['build', 'sub'], { cwd: stray, env: own })
   assert.ok(relative.stderr.includes(holds(stray)), relative.stderr)
+}))
+
+// wrong implementation: "start the reviewer without a Packet line" for every folder outside git, which the Agent entry refuses while the project is a
+// checkout; the project looked for in the shell's folder alone, or in CLAUDE_PROJECT_DIR alone; the shell's folder taken for the project where it is
+// outside git, though a section runs the build in the folder to grade; or both ways given where the project is known
+test("outside git a build says to cite the packet of the project's checkout, none where that is no checkout, both when it cannot tell", () => withTemp(root => {
+  const { dir: project } = newRepo(root, false)
+  write(project, 'src/a.txt', 'a\n')
+  const [plain, noCheckout] = ['plain', 'no-checkout'].map(name => join(root, name))
+  for (const folder of [plain, noCheckout]) mkdirSync(folder)
+  const start = (CLAUDE_PROJECT_DIR, cwd, prompt) =>
+    citationRefusal({ tool_name: 'Agent', tool_input: { subagent_type: 'section-team:reviewer', prompt }, cwd }, { CLAUDE_PROJECT_DIR }, join(root, 'no-home'))
+  const citeProject = 'packet: the folder is not inside a git checkout, but the project is:'
+    + " build the packet of the project's checkout and cite that one in the reviewer prompt\n"
+  for (const [what, cwd, env] of [
+    ["run in the project's folder", project, {}], ['run in a folder below it', join(project, 'src'), {}],
+    ['run in the folder itself', plain, { CLAUDE_PROJECT_DIR: project }],
+    ['a project folder that is no absolute path', project, { CLAUDE_PROJECT_DIR: 'plain' }],
+  ]) {
+    const result = cli(['build', plain], { cwd, env: { ...process.env, ...env } })
+    assert.deepEqual([result.status, result.stdout, result.stderr], [1, '', citeProject], what)
+    assert.equal(onlyGap(plain).code, 'not_a_repo', what)
+    rmSync(join(plain, '.team'), { recursive: true })
+    assert.notEqual(start(project, cwd, 'Grade a.txt.'), null, `${what}: without a line`)
+  }
+  const { dir, packet } = JSON.parse(cli(['build', project], { cwd: plain }).stdout)
+  for (const cwd of [project, plain]) assert.equal(start(project, cwd, `Grade a.txt.\nPacket: ${dir} ${packet}`), null, cwd)
+
+  for (const cwd of [project, plain]) {
+    assert.equal(cli(['build', plain], { cwd, env: { ...process.env, CLAUDE_PROJECT_DIR: noCheckout } }).stderr, `${OUTSIDE}\n`, cwd)
+  }
+  assert.equal(start(noCheckout, plain, 'Grade a.txt.'), null)
+
+  assert.equal(cli(['build'], { cwd: plain }).stderr, NO_PROJECT)
+  assert.equal(cli(['build'], { cwd: plain, env: { ...process.env, CLAUDE_PROJECT_DIR: 'repo' } }).stderr, NO_PROJECT, 'no absolute path')
 }))
 
 // wrong implementation: the GAP written in the main checkout, whose files are not the ones to review; the checkout asked of git, which is what failed, so a

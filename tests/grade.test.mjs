@@ -337,6 +337,29 @@ test('an event that does not name a readable transcript is refused, and an agent
   for (const event of broken) assert.deepEqual(gradeCheck(event, 9, GATES.balanced), { reason: NO_TRANSCRIPT, notice: null }, JSON.stringify(event))
 })
 
+// The same event for a section that a workflow started: its transcript lies in a folder of that workflow's run. usual is what the usual place holds.
+function inWorkflow(entries, usual = null, run = 'wf_1a2b3c4d-5e6') {
+  const e = eventWith(usual)
+  const runs = join(e.transcript_path.replace(/\.jsonl$/, ''), 'subagents', 'workflows')
+  mkdirSync(join(runs, 'wf_00000000-000'), { recursive: true })
+  mkdirSync(join(runs, run), { recursive: true })
+  writeFileSync(join(runs, run, `agent-${SECTION}.jsonl`), asLines(entries))
+  return e
+}
+
+// wrong implementation: the usual place alone read, so a real grade is refused as one with no transcript; a made-up grade let through because its section runs
+// in a workflow; the first run's folder taken for the one that holds the transcript; or the workflow's file read though the usual place has one
+test('the transcript of a section inside a workflow is read where Claude Code keeps it, when the usual place has none', () => {
+  const verdict = e => gradeCheck(e, 9, GATES.balanced)
+  assert.deepEqual(verdict(inWorkflow(inToolResult(9))), { reason: null, notice: null })
+  assert.deepEqual(verdict(inWorkflow(inToolResult(6))), { reason: mismatch(9, 6), notice: null })
+  assert.deepEqual(verdict(inWorkflow([otherTool])), { reason: NO_CALL, notice: null })
+  assert.deepEqual(verdict(inWorkflow(['{not json'])), { reason: DAMAGED_ROWS, notice: null })
+  assert.deepEqual(verdict(inWorkflow(inToolResult(9), inToolResult(6))), { reason: mismatch(9, 6), notice: null }, 'the usual place comes first')
+  assert.deepEqual(verdict(inWorkflow(inToolResult(9), null, 'other')), { reason: NO_TRANSCRIPT, notice: null }, 'no folder of a run')
+  assert.deepEqual(verdict({ ...inWorkflow(inToolResult(9)), agent_id: `../wf_1a2b3c4d-5e6/agent-${SECTION}` }), { reason: NO_TRANSCRIPT, notice: null })
+})
+
 test('a readable transcript gives its answer with no notice', () => {
   assert.deepEqual(gradeCheck(eventWith(inToolResult(9)), 9, GATES.balanced), { reason: null, notice: null })
   assert.deepEqual(gradeCheck(eventWith(inToolResult(8)), 9, GATES.balanced), { reason: mismatch(9, 8), notice: null })

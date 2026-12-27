@@ -4,6 +4,7 @@
 //   node scripts/packet.mjs handback <dir> <manifest.json>
 // --card takes the job, slice and base tree of a job card (~/.claude/section-team/cards/made/); outside the checkout the card was made for there is no
 // base. With neither --card nor --base-tree the base is the start tree of the kit's run in that checkout (<project>/.kit/run.json), when there is one.
+// A build with no base of a checkout that is as HEAD has it says so in one line on stderr, with exit 0: its reviewer has no diff to grade.
 // A changed tree at hand-back is a label with exit 0. Any other failure prints one line on stderr, writes a GAP record to
 // .team/gaps/packet/ in the checkout it ran for, found from its .git and not by git, which may be what failed, and exits 1. When a build failed for a
 // reason outside its job, the line ends with the Packet line that starts the reviewer without a packet: it names that record.
@@ -12,13 +13,19 @@ import { homedir } from 'node:os'
 import { join, relative, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { canonicalJson, parseDigest, parseId, recordDigest, verifyRecord } from '../hooks/lib/digest.mjs'
-import { OUTSIDE_GIT, PacketError, buildPacket, checkoutOf, handback, isOutsideFailure, projectTop } from '../hooks/lib/packet.mjs'
+import { OUTSIDE_GIT, PacketError, buildPacket, checkoutOf, handback, headTree, isOutsideFailure, projectTop } from '../hooks/lib/packet.mjs'
+import { projectDirOf } from '../hooks/lib/paths.mjs'
 import { placeOf } from '../hooks/lib/project-settings.mjs'
 
 const USAGE = 'usage: packet build [<dir>] [--card C-<12 hex> | [--job J-…] [--slice S<n>] [--base-tree git-tree:…]] [--check \'["cmd","arg"]\']… | packet handback <dir> <manifest.json>'
 const OPTIONS = { card: { type: 'string' }, job: { type: 'string' }, slice: { type: 'string' }, 'base-tree': { type: 'string' }, check: { type: 'string', multiple: true } }
 
 const CARD_REF = /^C-[0-9a-f]{12}$/
+const CITE_PROJECT = 'the folder is not inside a git checkout, but the project is: build the packet of the project\'s checkout'
+  + ' and cite that one in the reviewer prompt'
+const OR_CITE_PROJECT = 'when the project is a git checkout, build the packet of that checkout and cite it instead'
+const NOTHING_TO_REVIEW = 'the checkout is as HEAD has it, so with no base there is nothing to review; if the work is committed already, build again with'
+  + ' --base-tree git-tree:<hex> and no --card: the tree the work started from (git rev-parse "<commit>^{tree}")'
 
 const parseCheck = text => {
   let argv
@@ -101,12 +108,23 @@ const isFolder = path => {
   }
 }
 
+// What a build for a folder outside git says to do, which the Agent entry takes: it starts a reviewer with no Packet line only where the project is no
+// checkout either (needsNone in hooks/lib/citation.mjs). The project is the folder CLAUDE_PROJECT_DIR names, else the shell's own when that is a checkout.
+// When the variable names none and the shell stands outside git, as for a build run in the folder to grade, nothing tells which folder the project is, so
+// the line gives both ways.
+function outsideAdvice() {
+  const named = projectDirOf({})
+  if (placeOf(named ?? process.cwd()) === 'checkout') return CITE_PROJECT
+  return named === null ? `${OUTSIDE_GIT}; ${OR_CITE_PROJECT}` : OUTSIDE_GIT
+}
+
 function run(action, dir, positionals, values) {
   if (!isFolder(dir)) throw new PacketError('bad_input', 'the folder to run for is not there or is no folder')
-  if (placeOf(dir) === 'outside') throw new PacketError('not_a_repo', OUTSIDE_GIT)
+  if (placeOf(dir) === 'outside') throw new PacketError('not_a_repo', outsideAdvice())
   if (action === 'build') {
     const result = buildPacket(dir, { ...sourceOf(dir, values), checks: (values.check ?? []).map(parseCheck) })
     const { manifest, ...rest } = result
+    if (manifest.base_tree === null && manifest.tree === headTree(dir)) process.stderr.write(`packet: ${NOTHING_TO_REVIEW}\n`)
     return { ...rest, manifest: join(result.dir, '..', 'manifest.json'), warn: manifest.size.warn }
   }
   return handback(dir, readManifest(positionals[1]))

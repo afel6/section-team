@@ -1,11 +1,11 @@
-import { closeSync, fstatSync, openSync, readFileSync, readSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync, readdirSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
 import { BUILDER_IDS, sectionIdFromType } from './report.mjs'
 
 export const HEAD_CONTEXT_LIMIT = 300000
 const TAIL_BYTES = 256 * 1024
 const PATH_PART = /^[A-Za-z0-9_-]+$/ // the session id and the target become part of a path
-const HANDBACK_TOOL = 'SubagentHandback'
+export const HANDBACK_TOOL = 'SubagentHandback'
 const SYNTHETIC_MODEL = '<synthetic>'
 const FINISHED_STEP = {
   supervisor: 'Start a fresh Agent call for this work and point it to the notes, its REPORT if it left one, and its changed files (`git status`).',
@@ -70,6 +70,25 @@ export function subagentsDir(e) {
 export function subagentBase(e, id) {
   const dir = subagentsDir(e)
   return dir === null || !isPathPart(id) ? null : join(dir, `agent-${id}`)
+}
+
+// The folders of the session's workflow runs; none when no workflow ran.
+function runFolders(dir) {
+  try {
+    return readdirSync(dir).filter(name => name.startsWith('wf_')).map(name => join(dir, name))
+  } catch {
+    return []
+  }
+}
+
+// The transcript of a subagent, or null when the event lacks a usable part: the file in the usual place, or, when there is none, the one in the folder of
+// the workflow run that started the agent (subagents/workflows/wf_*/). With neither it is the path of the usual place, where nothing can be read.
+export function transcriptOf(e, id) {
+  const base = subagentBase(e, id)
+  if (base === null) return null
+  const file = `${base}.jsonl`
+  if (existsSync(file)) return file
+  return runFolders(join(dirname(base), 'workflows')).map(run => join(run, basename(file))).find(path => existsSync(path)) ?? file
 }
 
 // The builder a meta file names, or null. No meta file means the target is no subagent of this session (main, a teammate); a meta file that

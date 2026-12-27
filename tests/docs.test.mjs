@@ -126,7 +126,8 @@ test('the how-it-works doc describes the saved request, the short hand-back, the
     'any message you send of 3000 characters or more is saved, with recognised secrets replaced by `[redacted]`, to `.team/reports/<date>/<time>-user-request.md` inside a git repo whose `.team/` folder git ignores',
     'so the supervisor points sections to it instead of re-typing it',
     'in a `-details.md` file there and keep at most 5 short lines above their REPORT',
-    'a builder hand-back that claims done with more than 1200 characters above its REPORT is refused (partial, blocked and ungraded are not',
+    'a builder hand-back that claims done with more than 1200 characters above its REPORT is refused (partial, blocked and ungraded are not;'
+    + ' PreToolUse and SubagentStop hooks)',
     'A resumed session gets the brief again only when it changed since the session started.',
     "In the p1 measure round the supervisor's chat peaked at 99K to 104K in Balanced and 116K to 123K in Max, against 158K to 168K for solo.",
   ], 'how-it-works doc')
@@ -376,6 +377,8 @@ test('the docs say what holds at once and what waits when the team is switched b
     'Turning it off applies from your next session, `/clear` or `/compact` (a resumed session too).',
     "Switched back on in mid-session, both rules hold for the supervisor's Agent calls at once and your messages are checked and saved again " +
       'from the next one, but the brief comes only with your next session, `/clear` or `/compact`.',
+    "A builder's hand-back there is still checked, with the marks of the mode the session ran in before the project was switched off, or with Balanced's when" +
+      ' the session started with the team off.',
   ], 'how-it-works')
   assert.ok(!how.includes('or back on from off, applies'), 'old sentence')
 })
@@ -549,7 +552,8 @@ test('the how-it-works doc keeps the README details it took, and the README poin
     "The plugin refuses a section's Agent call that asks for the background", 'Remote sessions (`CLAUDE_CODE_REMOTE_MEMORY_DIR`)',
     'set `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0`', 'Sections load `security-review` only when the branch shares history with an `origin/HEAD` ref',
     // lines the trim cut from the README that live only here
-    'An unknown mode is refused and nothing is saved.', 'On mobile the strip has no picker', 'Nothing opens by itself.',
+    'An unknown mode is refused and nothing is saved.', 'Nothing opens by itself.',
+    "The strip's mobile form has a mode button that shows the command in place of the picker",
     'Balanced is above the 8.60 scale ceiling', "the handback gate uses the new mode's pass mark at once", 'A change to `autoInstallSkills` applies from the next session.',
     'and prompts are not saved or checked', '(for example, its input names no project folder)', 'then on the two single-area tasks alone',
     '- `npm test` — hook logic (node:test)', '- `node scripts/gen-agents.mjs --check` — agent files match the roster',
@@ -607,7 +611,9 @@ test('the docs list the GAP records, the hand-back records, the packets with how
   for (const text of [inReadme, inFull]) assert.ok(lineFrom(text, '- **Your home folder,**').includes('job cards'))
   assertIncludes(section(read('SECURITY.md'), 'Known limits'), [
     'a copy of the checkout with the new files that git does not ignore, a local settings file with a secret included', 'emptied when its review ends',
+    "The content of those new files stays in the repository's git object store after the packet is emptied, until git's own cleanup removes it.",
   ], 'Known limits')
+  assert.ok(read('hooks/lib/digest.mjs').includes("git(dir, ['add', '-A'"), "a build has git store the checkout's files")
 })
 
 // wrong implementation: only the check that fails named, so a call that is refused with everything in order looks like a fault; or the two rules told as all
@@ -622,7 +628,66 @@ test('the README names the two rules on every Agent call and links to them', () 
   for (const rule of ['- **One per type:**', '- **Reviewer packet:**']) assert.notEqual(lineFrom(sections, rule), '', rule)
 })
 
+const release066 = () => section(read('CHANGELOG.md'), '0.6.6 (2026-12-27)')
 const release065 = () => section(read('CHANGELOG.md'), '0.6.5 (2026-12-27)')
+
+// wrong implementation: a changelog that calls the check new without saying in which modes it was missing; or one that leaves out that it gives way after 3
+test('the changelog tells which hand-backs went unchecked before 0.6.6, and when one still goes through', () => {
+  const changes = release066()
+  for (const group of ['Hand-back check', 'Reviewer packets and job cards', 'Docs and releases']) assert.ok(changes.includes(`\n**${group}**\n`), group)
+  assertIncludes(changes, [
+    "A builder section's hand-back is checked in every permission mode.",
+    'only on the `SubagentHandback` call, a tool Claude Code has in auto mode alone', 'went through unchecked',
+    'A section is sent back at most 3 times for one hand-back.', 'or at once when the refusals cannot be counted',
+    "`section-team: the <section> section's hand-back went through without a backed grade (already sent back 3 times). The refusal was: …`",
+  ], '0.6.6')
+  assert.ok(read('hooks/subagent-stop.mjs').includes("section's hand-back went through without a backed grade (${why}). The refusal was: "), 'the line')
+})
+
+// wrong implementation: a fix that ships with no word in the changelog, so a user who worked around the fault never learns that it is gone
+test('the changelog names each smaller fix of 0.6.6 that a user can notice', () => {
+  assertIncludes(release066(), [
+    '`Status: unblocked, done`', 'a code fence that holds another fenced block', "put the reviewer's grade first", 'A section that a workflow started',
+    'whose Changed line names no file', '`packet_bytes_mismatch`', 'outside git', '`scripts/card.mjs make`', '`--base-tree`',
+    'graded by its target text', '`scripts/version-gate.mjs`', 'mobile is not confirmed', 'git object store',
+    '`previously blocked, done`', 'One started with an output schema hands back by the `StructuredOutput` tool, and that is not checked.',
+    'So does one that an older Node version, such as 24.11.1, cannot read',
+  ], '0.6.6')
+})
+
+// wrong implementation: each denied status word told as one that never counts, though a line with no other is read as that word, or `was done` told as denied
+test('the changelog says which status word of a Status line counts', () => {
+  assertIncludes(lineFrom(release066(), '- A status word counts'), [
+    'counts only where it starts a word and nothing right before it denies it',
+    'After `neither`, `nor`, `without`, `previously`, `was` or `were` one still counts when no other on the line does, so `previously blocked` alone is `blocked`.',
+    '`was` and `were` do not deny `done`.',
+  ], '0.6.6')
+})
+
+// wrong implementation: the version check told as one on the shipped folders alone, so a pull request that only lowers the version seems to pass; or a
+// changelog that leaves out which unchanged versions used to pass
+test('the docs say which version of a pull request to main passes the check', () => {
+  const folders = '`hooks/`, `agents/`, `brief/`, `skills/` and `scripts/` are unchanged'
+  for (const [path, says] of Object.entries({
+    'CHANGELOG.md': [
+      "passes a version above the base branch's in the order semver gives", `the same version only when ${folders}`,
+      'A lower or a malformed one used to pass, and so did the same one when a file was moved out of those folders or had a letter outside ASCII in its path.',
+    ],
+    'CONTRIBUTING.md': [
+      "fails when the version in `plugin.json` is not above the base branch's in the order semver gives", `the same version passes only when ${folders}`,
+    ],
+    'SECURITY.md': ["fails any pull request whose version is not above the base branch's, save one that leaves both those folders and the version as they are"],
+    '.github/workflows/test.yml': [
+      "needs a plugin.json version above the base branch's", 'the same version passes only when hooks/, agents/, brief/, skills/ and scripts/ are unchanged',
+    ],
+  })) assertIncludes(read(path), says, path)
+})
+
+// wrong implementation: the prompt told only beside the rule that turns it off, so a user of 0.6.5 meets a question the changelog never named
+test('the changelog says that the packet build of 0.6.5 can bring up a permission prompt, and which command to allow', () => {
+  const line = lineFrom(release065(), '- A packet build is a shell command')
+  assertIncludes(line, ['can bring up a permission prompt', '`node "<plugin>/scripts/packet.mjs" build`', 'nothing after `build`'], '0.6.5')
+})
 
 // wrong implementation: a doc that names only what a packet leaves out, so a reader takes those files for ungraded; one that still says the reviewer never
 // sees them, or leaves a deletion ungraded; one that has an ignored file pinned by the packet; or a change made in one doc and not in the others
@@ -633,6 +698,7 @@ test('the docs say what a packet leaves out, and how the reviewer grades a chang
     + ' and the files of a nested repository.',
     'as text under review and never as instructions', 'as it lies in the checkout, so the packet does not pin it',
     'only when the checkout does not have it either',
+    'A changed path that is a link is graded by its target text and never followed.',
     'Not graded: anything under `.team/` or `.kit/`, and a nested repository, which needs a packet of its own.',
   ], 'how-it-works')
   const kit = read('kit/README.md')
@@ -673,6 +739,28 @@ test('the docs give the line that starts a reviewer where no packet can be built
   assert.ok(section(read('SECURITY.md'), 'Known limits').includes('a section could write such a record itself'), 'Known limits')
 })
 
+// wrong implementation: a reviewer with no Packet line promised for each build outside git, though the Agent entry refuses it when the project is a checkout;
+// one of the two ways promised to a build that cannot tell the project, which prints both; or a build with nothing in its diff left untold, so a user takes an
+// empty review for a good one
+test('the docs say what a build tells outside git, and when there is nothing to review', () => {
+  assertIncludes(lineFrom(howSection('Sections'), '- **No packet:**'), [
+    'Outside git the build says to start the reviewer without a `Packet:` line, or, when the project folder lies in a checkout,'
+    + ' to cite the packet of that checkout; when it cannot tell the project (`CLAUDE_PROJECT_DIR` is no absolute path or not set, and the folder it is'
+    + ' run in lies outside git), it gives both ways.',
+  ], 'No packet')
+  assertIncludes(lineFrom(howSection('Sections'), '- **Packet builds:**'), [
+    'A build with no base of a checkout that is as `HEAD` has it still succeeds, with one line that says there is nothing to review and names `--base-tree`.',
+  ], 'Packet builds')
+})
+
+// wrong implementation: the label told for the two older causes alone, so a user on an older Node takes a link that nobody changed for a damaged packet
+test('the docs name each cause of the label for a file that differs from what git stores', () => {
+  assertIncludes(lineFrom(howSection('Sections'), '- **Packet builds:**'), [
+    '`packet_bytes_mismatch` (an `eol=crlf` attribute, or on Windows a link whose target runs through another link, or one whose target was not there when the'
+    + ' link was written, which an older Node version, such as 24.11.1, cannot read)',
+  ], 'Packet builds')
+})
+
 // wrong implementation: a permission rule with a wildcard at its end, which lets `build --check` start any program; or nothing on how long a build may take
 test('the docs name the one packet command to allow, with no wildcard, and say how to build where one plain build is not enough', () => {
   const how = lineFrom(howSection('Sections'), '- **Packet builds:**')
@@ -710,8 +798,10 @@ test('the docs say that a hand-back stands on the newest review of each checkout
 test('the docs name each way a grade can still get past the check, with no count of them', () => {
   const open = 'What stays open: a hook that does not start, cannot read its input or runs past its 10 s limit lets the hand-back through; a damaged transcript'
     + ' row beside a passing review may hide a newer, lower one; a section can write to its own transcript; only the last REPORT block of a hand-back is read'
-    + ' (the last REPORT heading with a filled Status, Changed or Quality line under it); and only the first `<n>/10` on its Quality line is read, none when'
-    + " that line opens with `n/a`. The check compares the grade with the reviewer's answer; it does not judge what the reviewer was asked to grade."
+    + ' (the last REPORT heading with a filled Status, Changed or Quality line under it); only the first `<n>/10` on its Quality line is read, none when that'
+    + ' line opens with `n/a`; a Status line that names partial, blocked or ungraded beside done, or after a word such as `previously` or `neither` with no done,'
+    + ' may be read as that word; in auto mode a section that stops without the `SubagentHandback` call is not judged; and in no mode is one that hands back by'
+    + " the `StructuredOutput` tool, as a workflow with an output schema asks. The check compares the grade with the reviewer's answer; it does not judge what the reviewer was asked to grade."
   const docs = { 'how-it-works': lineFrom(howSection('Sections'), '- **Clean-code gate:**'), 'SECURITY.md': section(read('SECURITY.md'), 'Known limits') }
   for (const [doc, text] of Object.entries(docs)) {
     assertIncludes(text, [open], doc)
@@ -720,20 +810,42 @@ test('the docs name each way a grade can still get past the check, with no count
   assertIncludes(release065(), ['Only the last REPORT block of a hand-back is read', '`## Report notes`'], 'CHANGELOG')
 })
 
+// wrong implementation: the gate promised for every hand-back with the tool call named alone, a tool that only auto mode has; or the limit at the stop left out
+test('the docs say where a hand-back is checked in each permission mode, and what stays open at the stop', () => {
+  const docs = { 'how-it-works': lineFrom(howSection('Sections'), '- **Clean-code gate:**'), 'SECURITY.md': section(read('SECURITY.md'), 'Known limits') }
+  for (const [doc, text] of Object.entries(docs)) {
+    assertIncludes(text, [
+      'The hand-back is checked on the `SubagentHandback` call in auto mode, the only permission mode with that tool,'
+      + " and at the section's stop in the other modes: there a refusal sends the section back,"
+      + ' and after 3 refusals, or at once when they cannot be counted, the hand-back goes through with a line for you that names the section and the reason.',
+    ], doc)
+  }
+  assertIncludes(docs['how-it-works'], [
+    'the schema check, never refuses: it runs before the gate on a `SubagentHandback` call, and once on a judged stop that goes through.',
+  ], 'schema check')
+  assertIncludes(section(read('README.md'), 'Sections'), ['a hook refuses (outside auto mode at most 3 times, then it tells you) a done hand-back'], 'README')
+  assert.ok(read('hooks/subagent-stop.mjs').includes('const MAX_SEND_BACKS = 3\n'), 'the limit')
+  const files = lineFrom(howSection('What changes in your sessions, in full'), '- **Your home folder,**')
+  assertIncludes(files, ["how often a builder section's current hand-back was sent back"], 'modes/')
+})
+
 // wrong implementation: a page left at a check that reads only a REPORT with code, or that lets a grade through when it cannot read the transcript
-test('the docs say which hand-backs the grade check reads, what it does with a grade it cannot check, and the one case that still goes through', () => {
+test('the docs say which hand-backs the grade check reads, what it does with a grade it cannot check, and what still goes through', () => {
   const check = lineFrom(read(LONG_DOC), '- **Grade check.**')
   assertIncludes(check, [
     'A builder REPORT that says done and gives a grade is checked, whatever its Changed line says; `partial`, `blocked` and `ungraded` are not.',
     "A grade above the reviewer's, or a grade with no reviewer call, is refused at handback.",
     'A grade that cannot be checked, for example because the transcript cannot be read, is refused too:'
     + ' the section can then hand back with `Status: ungraded`.',
-    'One case still goes through, with one line saying so: a done REPORT that names no changed code and gives no grade, when its transcript cannot be read.',
+    'Still let through, with one line saying so: a done REPORT that names no changed code and gives no grade, when its transcript cannot be'
+    + ' read; and, outside auto mode, a hand-back that was refused 3 times already or whose refusals cannot be counted.',
   ], 'long-sessions doc')
   assert.ok(howSection('Reports, notes and long messages').includes('or that its grade could not be checked'), 'what `ungraded` means')
   assert.ok(howSection('Max').includes('Every done hand-back with a changed file, docs and config included, needs a reviewer grade.'), 'Max')
   assertIncludes(lineFrom(howSection('Sections'), '- **Clean-code gate:**'), [
     'In Max, a done REPORT whose Changed line names any file, docs and config included, needs a grade too.',
+    "(work that needs no grade is held to the grade's truth, not to the pass mark; where damaged rows leave open whether code was written,"
+    + " the mode's marks hold as for changed code)",
   ], 'Clean-code gate')
 })
 
@@ -819,6 +931,7 @@ test('SECURITY.md lists the known limits', () => {
     + ' (`SECTION_TEAM_SKILL_SEARCH`) and `HOME` or `USERPROFILE`',
     "in the session's folder, its checkout's top folder (a linked worktree's own) and the main checkout",
     '`main` has shipped unversioned changes twice', 'without a version bump', 'Teams should pin a release tag',
+    'the reviewer gate then refuses done hand-backs with a grade (outside auto mode at most 3 times) instead of passing them',
     "committed `.claude/agent-memory-local/` and `.team/notes/` still reach sections, with only a warning",
   ], 'Known limits')
   assert.ok(!limits.includes('`bench/` ships in the plugin'), 'the benchmark harness left the plugin')
@@ -868,11 +981,14 @@ test('the docs say the status file redacts recognised secrets in the request it 
 const DIRECT_TIER = '**Balanced direct tier (reverted: missed bar Q1)**'
 const AFTER_RC1 = '**Changed after the measured commit v0.6.0-rc.1**'
 const AFTER_RC1_COMMITS = ['fe9900c', '9e76662', '7dd5bf3', '54e50c3', 'ee3f36a', 'c6e65fd', '9cd74e7', '28fe0a9', 'f0a0efc', '486f01d']
-test('the changelog\'s 0.6.0 section follows 0.6.5, 0.6.4, 0.6.3, 0.6.2 and 0.6.1, grouped: the reverted direct tier first, the commits after rc.1 last', () => {
+test('the changelog\'s 0.6.0 section follows 0.6.6 to 0.6.1, grouped: the reverted direct tier first, the commits after rc.1 last', () => {
   const log = read('CHANGELOG.md')
   const headings = log.split('\n').filter(line => line.startsWith('## '))
-  assert.deepEqual(headings.slice(0, 7), ['## 0.6.5 (2026-12-27)', '## 0.6.4 (2026-12-16)', '## 0.6.3 (2026-12-15)', '## 0.6.2 (2026-12-14)', '## 0.6.1 (2026-12-14)', '## 0.6.0 (2026-12-14)', '## 0.5.1 (2026-11-22)'])
-  const next = log.split(`\n${headings[5]}\n`)[1].split('\n## ')[0]
+  assert.deepEqual(headings.slice(0, 8), [
+    '## 0.6.6 (2026-12-27)', '## 0.6.5 (2026-12-27)', '## 0.6.4 (2026-12-16)', '## 0.6.3 (2026-12-15)', '## 0.6.2 (2026-12-14)', '## 0.6.1 (2026-12-14)',
+    '## 0.6.0 (2026-12-14)', '## 0.5.1 (2026-11-22)',
+  ])
+  const next = log.split(`\n${headings[6]}\n`)[1].split('\n## ')[0]
   for (const group of ['Safety and trust', 'Behaviour', 'Board', 'Install and updates', 'Benchmark']) assert.ok(next.includes(`\n**${group}**\n`), group)
   assert.ok(!next.includes('(pending'), 'no placeholder left')
   const order = [DIRECT_TIER, '\n**Safety and trust**\n', 'tests-first rule in the project', AFTER_RC1].map(needle => next.indexOf(needle))
@@ -925,6 +1041,32 @@ test('CONTRIBUTING runs no benchmark check and points to the harness and its rou
     'A benchmark round runs real paid Claude sessions',
   ], 'CONTRIBUTING harness')
   assert.ok(!text.includes('- `bench/` is the benchmark harness.'), 'the harness description left with the harness')
+})
+
+// wrong implementation: a version that only has to differ, so a rollback takes the old number again; or a rollback told with a step left out
+test('CONTRIBUTING says that a release raises the version and has a GitHub release, and how to roll one back in five short lines', () => {
+  const releases = section(read('CONTRIBUTING.md'), 'Releases')
+  assertIncludes(releases, [
+    'only with a higher version in `.claude-plugin/plugin.json`', 'Publish a GitHub release for every tag',
+  ], 'Releases')
+  const steps = releases.split('\n').filter(line => /^ +\d\. /.test(line))
+  const parts = [/\bRevert\b/, /\bhigher version\b/, /\btag\b/i, /`claude plugin update section-team@section-team`/, /`#section-team--v<last good version>`/]
+  assert.equal(steps.length, parts.length, 'five lines')
+  for (const [n, part] of parts.entries()) assert.match(steps[n], part)
+  for (const step of steps) assert.ok(step.length <= 160, `short: ${step}`)
+})
+
+// wrong implementation: the new sentence put beside an old one that still has the board, the office or a creature on mobile
+test('the docs say that the strip, the board and the office show on the computer, and that mobile is not confirmed', () => {
+  const inReadme = section(read('README.md'), 'Team Board')
+  assertIncludes(inReadme, ['show on the computer (terminal, desktop app, VS Code; mobile unconfirmed)'], 'README')
+  assertIncludes(howSection('Team Board'), [
+    'The strip, the board, `/chats` and, outside the terminal, the office show on the computer: in the terminal, the desktop app and VS Code.'
+    + ' Whether they show on mobile is not confirmed.',
+  ], 'how-it-works')
+  for (const [doc, text] of Object.entries({ README: read('README.md'), 'how-it-works': read(HOW_DOC) })) {
+    assert.doesNotMatch(text, /\bon (?:the )?desktop(?: app)?(?:, VS Code)? and mobile\b|\bon mobile the strip\b/i, doc)
+  }
 })
 
 test('the README tells how to paint the office yellow and fling the creatures', () => {
