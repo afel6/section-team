@@ -233,7 +233,9 @@ test("where git refuses a checkout, the error has git's reason and the .git's fo
   const refused = [
     ['another owner', join(shared, 'sub'), shared, /fatal: detected dubious ownership in repository/, { ...own, GIT_TEST_ASSUME_DIFFERENT_OWNER: '1' }],
     ['an empty .git folder', stray, stray, /fatal: not a git repository/],
-    ['a worktree whose repository moved', worktree, worktree, /fatal: not a git repository: [^\n]*worktrees/],
+    // git has two wordings for it: older ones name the folder in the repository that moved, newer ones (2.56.1) the .git file that points there
+    ['a worktree whose repository moved', worktree, worktree,
+      /fatal: (?:not a git repository: [^\n]*worktrees|gitfile does not point to a valid repository: [^\n]*\/worktree\/\.git;)/],
     ['a link that leads out of a checkout', outward, shared, /fatal: not a git repository/],
     ['a link that leads into one', inward, stray, /fatal: not a git repository/],
     ['a folder name with a format character', turned, join(root, 'b?gnp'), /fatal: not a git repository/],

@@ -6,7 +6,7 @@
 // A record's ID is the digest of the record without its own id field.
 import { execFileSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
-import { copyFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, rmSync, statSync, utimesSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { timeLeft } from './deadline.mjs'
@@ -16,6 +16,7 @@ import { timeLeft } from './deadline.mjs'
 process.env.NoDefaultCurrentDirectoryInExePath = '1'
 
 const GIT_TIMEOUT_MS = 10_000
+const SECOND_MS = 1000
 const HEX = { 'git-tree': /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/, 'jcs-sha256': /^[0-9a-f]{64}$/, 'raw-sha256': /^[0-9a-f]{64}$/ }
 const JOB = /^J-\d{8}T\d{6}Z-[0-9a-f]{6}$/
 const LOCAL = /^[RS][1-9]\d*$/
@@ -94,6 +95,8 @@ function git(dir, args, env = {}, timeout = GIT_TIMEOUT_MS) {
 // stay as they were; git writes the blob and tree objects into the repository's object store. Throws on any git error, and when its git
 // calls together run past timeout (ms, default GIT_TIMEOUT_MS for each call). exclude is git pathspecs that are left unstaged: what a path
 // under one of them holds is not read again, so the tree keeps what the index holds there (nothing, for an untracked path).
+// The copy is given the index's own time, rounded down to the second, since a file copy keeps the time on Windows and gets a new one elsewhere: git reads
+// a file with unchanged stat data again only when it is not older than the index, so a newer copy hides a change made in the second the index was written.
 export function treeId(dir, { from = 'worktree', timeout, exclude = [] } = {}) {
   if (!TREE_SOURCES.includes(from)) throw new Error('treeId: from must be worktree or index')
   const deadline = timeout === undefined ? null : performance.now() + timeout
@@ -102,7 +105,12 @@ export function treeId(dir, { from = 'worktree', timeout, exclude = [] } = {}) {
   const tmp = mkdtempSync(join(tmpdir(), 'st-digest-'))
   try {
     const env = { GIT_INDEX_FILE: join(tmp, 'index') }
-    if (existsSync(realIndex)) copyFileSync(realIndex, env.GIT_INDEX_FILE) // none before the first commit: start empty
+    const stat = statSync(realIndex, { bigint: true, throwIfNoEntry: false }) // before the copy: an index replaced in between can only look older
+    if (stat !== undefined) { // none before the first commit: start empty
+      copyFileSync(realIndex, env.GIT_INDEX_FILE)
+      const second = Math.floor(Number(stat.mtimeMs) / SECOND_MS) // from the bigint: mtimeMs as a float can itself round up to the next second
+      utimesSync(env.GIT_INDEX_FILE, second, second)
+    }
     if (from === 'worktree') git(dir, ['add', '-A', '--', ':/', ...NUL_PATHSPECS, ...exclude], env, left())
     const tree = git(dir, ['write-tree'], env, left())
     if (!HEX['git-tree'].test(tree)) throw new Error('treeId: git write-tree gave no tree id')

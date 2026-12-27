@@ -149,7 +149,13 @@ test('a home folder that is no absolute path, or that the settings of the folder
     assert.equal(decisionOf(fromHome(place, place.notes)), 'allow')
   }
   const { home, notes } = homeRepo()
-  assertRefused(check(reviewFrom(notes, UNCITED), {}, relative(process.cwd(), home)), 'a relative home folder')
+  const before = process.cwd()
+  process.chdir(home) // '.' leads to this home folder from here alone; relative() gives an absolute path for a folder on another drive
+  try {
+    assertRefused(check(reviewFrom(notes, UNCITED), {}, '.'), 'a relative home folder')
+  } finally {
+    process.chdir(before)
+  }
 })
 
 // wrong implementation: the home folder's checkout hidden from every rule and not from this one alone, so a packet in it cannot be cited, or a project that is

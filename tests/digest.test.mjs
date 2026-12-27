@@ -2,7 +2,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import fs, {
+  copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync,
+} from 'node:fs'
+import { syncBuiltinESMExports } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -204,7 +207,7 @@ test('treeId with exclude leaves the excluded paths unread: an untracked one is 
   assert.equal(treeId(dir, { exclude, from: 'index' }), clean, 'the index is read as it is')
 }))
 
-test('T3-11 treeId leaves the index bytes, HEAD and every ref as they were', () => withTemp(root => {
+test('T3-11 treeId leaves the index bytes and time, HEAD and every ref as they were', () => withTemp(root => {
   const dir = newRepo(root)
   write(dir, 'a.txt', 'a\n')
   commitAll(dir)
@@ -216,6 +219,7 @@ test('T3-11 treeId leaves the index bytes, HEAD and every ref as they were', () 
   write(dir, 'untracked.txt', 'u\n')
   const snapshot = () => ({
     index: readFileSync(join(dir, '.git', 'index')),
+    indexTime: statSync(join(dir, '.git', 'index'), { bigint: true }).mtimeNs,
     head: readFileSync(join(dir, '.git', 'HEAD'), 'utf8'),
     commit: git(dir, 'rev-parse', 'HEAD'),
     refs: git(dir, 'for-each-ref'),
@@ -225,9 +229,58 @@ test('T3-11 treeId leaves the index bytes, HEAD and every ref as they were', () 
   treeId(dir, { from: 'index' })
   const after = snapshot()
   assert.ok(after.index.equals(before.index), 'index bytes')
+  assert.equal(after.indexTime, before.indexTime, 'index time')
   assert.equal(after.head, before.head)
   assert.equal(after.commit, before.commit)
   assert.equal(after.refs, before.refs)
+}))
+
+// { dir, edited }: a repository whose a.txt was added as 'one\n' and changed to 'two\n', the same size, at the start of one whole second a minute ago,
+// with its index written part of a second (0 to 1) after that start; and the tree that holds the change. core.trustctime is off because Linux and macOS would
+// else see the change by the file's ctime, which a test cannot set.
+function editedInIndexSecond(root, part) {
+  const dir = newRepo(root, `edited-${part}`)
+  git(dir, 'config', 'core.trustctime', 'false')
+  const second = Math.floor(Date.now() / 1000) - 60
+  const put = text => {
+    write(dir, 'a.txt', text)
+    utimesSync(join(dir, 'a.txt'), second, second)
+  }
+  put('one\n')
+  git(dir, 'add', 'a.txt')
+  put('two\n')
+  utimesSync(join(dir, '.git', 'index'), second, second + part)
+  const fresh = newRepo(root, `fresh-${part}`)
+  write(fresh, 'a.txt', 'two\n')
+  commitAll(fresh)
+  return { dir, edited: headTree(fresh) }
+}
+
+// wrong implementation: a copy of the index with a new time, as a file copy has on Linux and macOS, so git takes the entry for older than the index and does
+// not read the file again; or one with the index's time rounded up to the next second, as a Date rounds .9996
+test('treeId holds a change of the same size made in the whole second the index was written in', () => withTemp(root => {
+  for (const part of [0, 0.9996]) {
+    const { dir, edited } = editedInIndexSecond(root, part)
+    assert.equal(treeId(dir), edited, `the index written ${part} s into that second`)
+  }
+}))
+
+// wrong implementation: the time read after the copy, so the copy of the old index gets the time of the new one
+test('treeId holds that change too when the index gets a newer time right after it was copied', t => withTemp(root => {
+  const { dir, edited } = editedInIndexSecond(root, 0)
+  const original = fs.copyFileSync // the named import follows the stub
+  const copy = t.mock.method(fs, 'copyFileSync', (from, to) => {
+    original(from, to)
+    utimesSync(from, new Date(), new Date())
+  })
+  syncBuiltinESMExports()
+  try {
+    assert.equal(treeId(dir), edited)
+    assert.equal(copy.mock.callCount(), 1)
+  } finally {
+    t.mock.restoreAll()
+    syncBuiltinESMExports()
+  }
 }))
 
 test('T3-12 with core.autocrlf=true, CRLF and LF copies of one text give one treeId while their raw bytes differ', () => withTemp(root => {
