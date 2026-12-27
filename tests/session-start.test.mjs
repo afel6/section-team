@@ -2,13 +2,14 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { cpSync, existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { isAbsolute, join, sep } from 'node:path'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { buildContext, composeContext, startContext } from '../hooks/session-start.mjs'
 import { promptCheck } from '../hooks/user-prompt-submit.mjs'
 import { assembleBrief } from '../hooks/lib/brief.mjs'
+import { bindCard, boundPath, cardText, makeCard } from '../hooks/lib/card.mjs'
 import { recordMode } from '../hooks/lib/mode-record.mjs'
 import { MODES, RETIRED_LINE, parseModeFile, readMode } from '../hooks/lib/mode.mjs'
 import { writeReport, excludeFile } from '../hooks/lib/paths.mjs'
@@ -18,7 +19,13 @@ const SCRIPT = fileURLToPath(new URL('../hooks/session-start.mjs', import.meta.u
 const SPIKES = fileURLToPath(new URL('../docs/v3-spikes.md', import.meta.url))
 const FIXTURE = readFileSync(new URL('./fixtures/supervisor-balanced.md', import.meta.url), 'utf8').trim()
 const MARKER = '[section-team supervisor]'
-const UNGRADED_LINE = 'A section REPORT with `Status: ungraded` could not run its reviewer gate: run `section-team:reviewer` on its changed files with this mode\'s gate before you call that work done.'
+// The packet script by its full path from this checkout, and the Mode section's reviewer-gate line that names it.
+const PACKET_CLI = fileURLToPath(new URL('../scripts/packet.mjs', import.meta.url))
+const PACKET_LINE = `Reviewer prompts need a \`Packet: <dir> <packet>\` line from \`node "${PACKET_CLI}" build\`.`
+// The packet script's path in an installed plugin is longer than in this checkout: C:\Users\<user>\.claude\plugins\cache\section-team\section-team\<version>\scripts\packet.mjs
+// is 86 characters for a 4-character user name and version 0.6.x. The worst case must hold for a path of up to this many characters.
+const INSTALL_PATH_BUDGET = 100
+const UNGRADED_BULLET = '- On a `Status: ungraded` REPORT, run Agent `section-team:reviewer` on its changed files and the spec'
 const { CLAUDE_PROJECT_DIR: _ignored, CLAUDE_CODE_EXECPATH: _cli, ...HOOK_ENV } = process.env
 const tempHome = () => realpathSync.native(mkdtempSync(join(tmpdir(), 'ct-home-')))
 const tempDir = () => realpathSync.native(mkdtempSync(join(tmpdir(), 'ct-cwd-')))
@@ -299,7 +306,7 @@ test('a Max mode file at the repo root applies to a session started in a subfold
 test('without a mode file the context is the Balanced brief plus a Balanced mode section', () => {
   assert.equal(
     buildContext(repo(), tempHome(), {}),
-    `${FIXTURE}\n\n## Mode\n- This project runs in Balanced mode (default).\n- Automatic skill installs: off (default).\n- ${UNGRADED_LINE}`,
+    `${FIXTURE}\n\n## Mode\n- This project runs in Balanced mode (default).\n- Automatic skill installs: off (default).\n- ${PACKET_LINE}`,
   )
 })
 
@@ -409,6 +416,25 @@ test('session start deletes mode records older than 7 days and nothing else', ()
   for (const kept of ['fresh.json', 'old.txt', 'sess-3.json']) assert.ok(existsSync(join(dir, kept)), `${kept} was removed`)
 })
 
+// wrong implementation: a note at every source, or a failed note that costs the brief or is never told
+test('a start or a resume is noted beside the mode record, a compaction or /clear is not, and a note that cannot be written is one warning', () => {
+  const noted = (home, id = 'sess-n') => join(home, '.claude', 'section-team', 'modes', `${id}.started.json`)
+  for (const source of ['startup', 'resume']) {
+    const h = tempHome()
+    startContext(repo(), h, {}, 'sess-n', { source, now: 1_700_000_000_000 })
+    assert.equal(readFileSync(noted(h), 'utf8'), '{"at":1700000000000}', source)
+    for (const later of ['compact', 'clear']) startContext(repo(), h, {}, 'sess-n', { source: later })
+    assert.equal(readFileSync(noted(h), 'utf8'), '{"at":1700000000000}', `${source}, then a compaction and /clear`)
+  }
+  const [h, dir] = [tempHome(), repo()]
+  mkdirSync(noted(h), { recursive: true }) // a folder in the note's place
+  const { value, lines } = quietStderr(() => startContext(dir, h, {}, 'sess-n', { source: 'resume' }))
+  assert.ok(value.context.startsWith(MARKER))
+  assert.equal(value.warnings.length, 1)
+  assert.match(value.warnings[0], /^session start note failed: [A-Z_]+$/)
+  assert.equal(lines.length, 1)
+})
+
 test('hook: a healthy run records the Balanced mode and prints no systemMessage', () => {
   const h = tempHome()
   const result = run(startInput(repo()), h)
@@ -485,15 +511,18 @@ test('composeContext builds the same text as buildContext, and puts the summary 
 })
 
 for (const mode of MODES) {
-  test(`${mode}: the Mode section tells the supervisor to grade an ungraded REPORT`, () => {
-    const bullet = `- ${UNGRADED_LINE}`
+  // wrong implementation: no packet line, a line that names the script by a relative path, or one the 10,000-character cut can drop
+  test(`${mode}: the Mode section tells the supervisor to cite a packet in every reviewer prompt, by the packet script's full path, and the brief still grades an ungraded REPORT`, () => {
+    const bullet = `- ${PACKET_LINE}`
     const ctx = contextFor(`{"mode":"${mode}"}`, {})
     const lines = ctx.split('\n')
-    assert.equal(lines.filter(line => line === bullet).length, 1, 'the ungraded bullet must be one whole line')
+    assert.equal(lines.filter(line => line === bullet).length, 1, 'the packet bullet must be one whole line')
     const at = lines.indexOf(bullet)
     assert.ok(lines.indexOf('## Mode') >= 0 && at > lines.indexOf('## Mode'), 'the bullet belongs under ## Mode')
     assert.ok(lines[at - 1]?.startsWith('- Automatic skill installs: '), `the line before it is: ${lines[at - 1]}`)
-    assert.equal(ctx.split(UNGRADED_LINE).length, 2, 'the ungraded text must appear exactly once')
+    assert.equal(ctx.split(PACKET_LINE).length, 2, 'the packet text must appear exactly once')
+    assert.ok(isAbsolute(PACKET_CLI) && existsSync(PACKET_CLI), PACKET_CLI)
+    assert.ok(lines.includes(`## Reviewer gate`) && lines[lines.indexOf('## Reviewer gate') + 1].startsWith(UNGRADED_BULLET), 'the brief grades an ungraded REPORT')
     const withProblem = contextFor(`{"mode":"${mode}","autoInstallSkills":"yes"}`, {})
     assert.ok(withProblem.endsWith('\n- .team/mode.json: autoInstallSkills must be true or false, so it is ignored.'))
     assert.ok(withProblem.includes(`\n${bullet}\n- .team/mode.json:`))
@@ -508,8 +537,10 @@ for (const mode of MODES) {
     const summary = '.team/reports/2026-10-12/235959-supervisor-summary-999.md'
     assert.equal(summary.length, 57)
     const ctx = composeContext({ mode, autoInstallSkills: null, problem }, ENV_ON, summary, true)
-    for (const part of ['Automatic skill installs are on', summary, '`.team/notes/plan.md` exists', '## Mode', problem, UNGRADED_LINE]) assert.ok(ctx.includes(part), `lacks: ${part}`)
+    for (const part of ['Automatic skill installs are on', summary, '`.team/notes/plan.md` exists', '## Mode', problem, PACKET_LINE]) assert.ok(ctx.includes(part), `lacks: ${part}`)
     assert.ok(ctx.length <= 10000, `${mode}: ${ctx.length} characters`)
+    const installed = ctx.length - PACKET_CLI.length + INSTALL_PATH_BUDGET
+    assert.ok(installed <= 10000, `${mode}: ${installed} characters with a ${INSTALL_PATH_BUDGET}-character install path`)
   })
 }
 
@@ -606,6 +637,133 @@ test('hooks.json still runs the session-start hook on resume', () => {
   assert.equal(hooks.SessionStart[0].matcher, 'startup|resume|clear|compact')
 })
 
+// SessionStart key sets as Claude Code sends them: the main session and its internal sessions send SESSION_KEYS;
+// a subagent adds prompt_id, agent_id, agent_type and model, and its session_id is the main session's.
+const SESSION_KEYS = { transcript_path: join(tmpdir(), 'no-such-transcript.jsonl'), scratchpad_dir: join(tmpdir(), 'no-such-scratchpad') }
+const SUBAGENT_KEYS = { ...SESSION_KEYS, prompt_id: 'prompt-1', agent_id: 'a1b2c3', agent_type: 'section-team:backend', model: 'claude-opus-4-1' }
+const sessionStart = (cwd, extra = {}) => startInput(cwd, { ...SESSION_KEYS, ...extra })
+const subagentStart = (cwd, extra = {}) => startInput(cwd, { ...SUBAGENT_KEYS, source: 'compact', ...extra })
+// A temp home and a repo() folder (made inside a temp folder of its own), removed when the test ends.
+const homeAndRepo = t => {
+  const home = tempHome()
+  const dir = repo()
+  t.after(() => {
+    rmSync(home, { recursive: true, force: true })
+    rmSync(join(dir, '..'), { recursive: true, force: true })
+  })
+  return { home, dir }
+}
+const assertNoBrief = (result, label = 'hook output') => {
+  assert.equal(result.status, 0, label)
+  assert.equal(result.stdout, '', label)
+  assert.equal(result.stderr, '', label)
+}
+const assertBrief = (result, label = 'hook output') => {
+  assert.equal(result.status, 0, label)
+  assert.ok(hookOut(result).hookSpecificOutput.additionalContext.startsWith(MARKER), label)
+}
+
+test('a compacted subagent gets no brief', t => {
+  const { home, dir } = homeAndRepo(t)
+  assertNoBrief(run(subagentStart(dir), home))
+})
+
+test('the guard keys on agent_id, not agent_type', t => {
+  // `claude --agent <name>` starts a main session that carries agent_type and no agent_id.
+  const { home, dir } = homeAndRepo(t)
+  assertBrief(run(sessionStart(dir, { agent_type: 'section-team:backend' }), home))
+})
+
+test('an empty or non-string agent_id counts as absent', t => {
+  const { home, dir } = homeAndRepo(t)
+  for (const agentId of ['', 5, null]) assertBrief(run(sessionStart(dir, { agent_id: agentId }), home), JSON.stringify(agentId))
+})
+
+test('a subagent SessionStart writes no record for the main session', t => {
+  const { home, dir } = homeAndRepo(t)
+  assertNoBrief(run(subagentStart(dir), home))
+  for (const file of [recordFile(home, 'test-session'), briefFile(home, 'test-session')]) assert.equal(existsSync(file), false, file)
+  // The main session's own start records both.
+  assertBrief(run(sessionStart(dir, { source: 'compact' }), home))
+  for (const file of [recordFile(home, 'test-session'), briefFile(home, 'test-session')]) assert.ok(existsSync(file), file)
+})
+
+// Every path under root (folders too), relative, with forward slashes, sorted; and the bytes of a repo's git exclude file.
+const pathsUnder = root => readdirSync(root, { recursive: true }).map(path => path.split(sep).join('/')).sort()
+const excludeBytes = dir => {
+  const exclude = join(dir, '.git', 'info', 'exclude')
+  return existsSync(exclude) ? readFileSync(exclude) : null
+}
+const CARD_JOB = 'J-20261222T100000Z-c0ffee'
+const CARD_PLAN = `# Plan v0: ${CARD_JOB}
+
+## Area slices and path leases
+| Slice | Head | Lease | R |
+|---|---|---|---|
+| S1 API | backend | \`src/api/**\` | R1 |
+
+## Numbered requirements
+| R | Requirement | Source | Tag | Risk |
+|---|---|---|---|---|
+| R1 | Pool timeout gives 503 | U1 | seam | med |
+`
+
+// The one write a subagent's start may make is a builder head's card GAP record, when its compaction finds no job card.
+test('a subagent SessionStart leaves the repo untouched but for a builder head\'s one card GAP record', t => {
+  const { home, dir } = homeAndRepo(t)
+  const before = pathsUnder(dir)
+  const exclude = excludeBytes(dir)
+  // A builder head (section-team:backend) with no bound card: only its compaction records a GAP.
+  for (const source of ['startup', 'resume', 'clear', 'compact']) assertNoBrief(run(subagentStart(dir, { source }), home), source)
+  const added = pathsUnder(dir).filter(path => !before.includes(path))
+  assert.equal(existsSync(join(dir, '.team', 'notes', 'INDEX.md')), false, 'a notes INDEX.md was made')
+  assert.deepEqual(added.slice(0, 3), ['.team', '.team/gaps', '.team/gaps/card'], 'no notes folder or INDEX.md, only the GAP record\'s folders')
+  assert.equal(added.length, 4, added.join(', '))
+  assert.match(added[3], /^\.team\/gaps\/card\/[0-9a-f]{64}\.json$/)
+  const gap = JSON.parse(readFileSync(join(dir, added[3]), 'utf8'))
+  assert.deepEqual([gap.kind, gap.source, gap.code, gap.agent_id], ['gap', 'card', 'no_card', 'a1b2c3'])
+  assert.deepEqual(excludeBytes(dir), exclude, 'the git exclude file changed')
+  assert.deepEqual(pathsUnder(home), [], 'a mode or brief record was written')
+  // The main session's own start edits both.
+  assertBrief(run(sessionStart(dir), home))
+  assert.ok(existsSync(join(dir, '.team', 'notes', 'INDEX.md')))
+  assert.notDeepEqual(excludeBytes(dir), exclude)
+})
+
+test('a non-builder subagent SessionStart leaves the repo and the home folder untouched', t => {
+  const { home, dir } = homeAndRepo(t)
+  const exclude = excludeBytes(dir)
+  for (const source of ['startup', 'resume', 'compact']) assertNoBrief(run(subagentStart(dir, { source, agent_type: 'Explore' }), home), source)
+  assert.equal(existsSync(join(dir, '.team')), false, 'a .team/ folder was made')
+  assert.deepEqual(excludeBytes(dir), exclude)
+  assert.deepEqual(pathsUnder(home), [])
+})
+
+test("a builder head's compaction with its bound card prints only the card's text and writes nothing", t => {
+  const { home, dir } = homeAndRepo(t)
+  const e = JSON.parse(subagentStart(dir))
+  const { card } = makeCard(CARD_PLAN, `${CARD_JOB}/S1`)
+  bindCard(home, e, card)
+  const bound = join(home, '.claude', 'section-team', 'cards', `${e.agent_id}.json`)
+  const boundBytes = readFileSync(bound)
+  const before = pathsUnder(dir)
+  const exclude = excludeBytes(dir)
+  const result = run(JSON.stringify(e), home)
+  assert.equal(result.status, 0)
+  assert.equal(result.stderr, '')
+  assert.deepEqual(JSON.parse(result.stdout), { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: cardText(card, boundPath(e.agent_id)).text } })
+  assert.ok(!result.stdout.includes(MARKER), 'the brief came back')
+  assert.deepEqual(pathsUnder(dir), before)
+  assert.deepEqual(excludeBytes(dir), exclude)
+  assert.deepEqual(pathsUnder(home), ['.claude', '.claude/section-team', '.claude/section-team/cards', `.claude/section-team/cards/${e.agent_id}.json`])
+  assert.deepEqual(readFileSync(bound), boundBytes)
+})
+
+test('startup, resume, clear and compact with an agent_id are all skipped', t => {
+  const { home, dir } = homeAndRepo(t)
+  for (const source of ['startup', 'resume', 'clear', 'compact']) assertNoBrief(run(subagentStart(dir, { source }), home), source)
+})
+
 test('the context tells the supervisor to read .team/notes/plan.md first, only when it exists', () => {
   const dir = repo()
   assert.ok(!buildContext(dir, tempHome(), {}).includes('.team/notes/plan.md'))
@@ -677,6 +835,37 @@ test('an off project still prunes old status files and mode records, and writes 
   assert.deepEqual(readdirSync(sessions), ['fresh.json'])
   assert.deepEqual(readdirSync(modes), ['fresh.json'], 'no mode record for the off session')
   assert.equal(existsSync(join(dir, '.team', 'notes')), false, 'no notes folder')
+})
+
+// wrong implementation: the record left where it is, or removed for a subagent too, whose start carries the main session's id; or the whole folder
+// emptied, so the sessions still at work in projects that are on lose theirs
+test("in an off project the session's own start removes its mode record on every source; a subagent's start and another session leave it", t => {
+  const { home, dir } = homeAndRepo(t)
+  withModeFile(dir, '{"mode":"off"}')
+  recordMode(home, 'another-session', 'balanced')
+  for (const source of ['startup', 'resume', 'clear', 'compact']) {
+    recordMode(home, 'test-session', 'max')
+    for (const agent_type of ['section-team:backend', 'Explore']) assertNoBrief(run(subagentStart(dir, { source, agent_type }), home), source)
+    assert.equal(readFileSync(recordFile(home, 'test-session'), 'utf8'), '{"mode":"max"}', `a subagent's ${source}`)
+    const result = run(sessionStart(dir, { source }), home)
+    assert.deepEqual([hookOut(result), result.stderr], [{ systemMessage: `section-team session-start: ${OFF_LINE}` }, ''], source)
+    assert.deepEqual(readdirSync(join(home, '.claude', 'section-team', 'modes')), ['another-session.json'], source)
+  }
+})
+
+// wrong implementation: a failure that costs the off line or is never told; or the file name made from an id that is no session id, so another file goes
+test('a mode record that cannot be removed in an off project is one more warning, and a session id that cannot be used removes nothing', () => {
+  const dir = withModeFile(repo(), '{"mode":"off"}')
+  const home = tempHome()
+  mkdirSync(recordFile(home, 'sess-r'), { recursive: true }) // a folder in the record's place
+  const { value, lines } = quietStderr(() => start(dir, home, 'compact'))
+  assert.deepEqual([value.context, value.warnings.length, value.warnings[0]], [null, 2, OFF_LINE])
+  assert.match(value.warnings[1], /^mode record removal failed: [A-Z_]+$/)
+  assert.equal(lines.length, 1)
+  const outside = join(home, '.claude', 'section-team', 'names.json')
+  writeFileSync(outside, '{}')
+  for (const id of ['../names', null, '', 5]) assert.deepEqual(start(dir, home, 'compact', id), { context: null, warnings: [OFF_LINE] }, String(id))
+  assert.ok(existsSync(outside))
 })
 
 test('a project that is on prunes with the same clock', () => {

@@ -206,11 +206,10 @@ test('command lines and prose with no secret come back the same', () => {
 const KEY_ATTRIBUTE = /(?<![\w.-])key=("[^"]*"|'[^']*'|\S+)/g
 const KEY_ATTRIBUTE_FILES = new Set(['docs/plans/2026-10-12-claude-team-plan.md', 'docs/plans/2026-10-24-section-team-v3-plan.md'])
 
-// Every tracked task prompt and doc, read at test time, so a prompt added later is checked too. A failure names the file only,
-// never its text: some task files are written blind.
-test('every tracked bench task, README.md, CONTRIBUTING.md and doc comes back the same', () => {
-  const files = execFileSync('git', ['ls-files', '-z', '--', 'bench/tasks/*.md', 'README.md', 'CONTRIBUTING.md', 'docs/*.md'], { cwd: ROOT, encoding: 'utf8' }).split('\0').filter(Boolean)
-  assert.ok(files.includes('README.md') && files.some(f => f.startsWith('bench/tasks/')) && files.some(f => f.startsWith('docs/')), 'the corpus is not empty')
+// Every tracked doc, read at test time, so a doc added later is checked too. A failure names the file only, never its text.
+test('README.md, CONTRIBUTING.md and every tracked doc come back the same', () => {
+  const files = execFileSync('git', ['ls-files', '-z', '--', 'README.md', 'CONTRIBUTING.md', 'docs/*.md'], { cwd: ROOT, encoding: 'utf8' }).split('\0').filter(Boolean)
+  assert.ok(files.includes('README.md') && files.includes('CONTRIBUTING.md') && files.some(f => f.startsWith('docs/')), 'the corpus is not empty')
   for (const file of files) {
     const text = readFileSync(join(ROOT, file), 'utf8')
     const expected = KEY_ATTRIBUTE_FILES.has(file) ? text.replace(KEY_ATTRIBUTE, 'key=[redacted]') : text

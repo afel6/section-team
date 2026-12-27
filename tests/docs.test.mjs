@@ -32,6 +32,14 @@ const FABLE_NOTE = 'Fable also planned and reviewed some of the fixes it judged.
 const LONG_DOC = 'docs/long-sessions.md'
 // The README's routing, report, Max, mode-file, board and section details moved here.
 const HOW_DOC = 'docs/how-it-works.md'
+// The benchmark harness and its raw data left the plugin; the docs link them at the last commit that held them.
+const REPO_URL = 'https://github.com/afel6/section-team'
+const HARNESS_COMMIT = '495874dbe1999e1d786e4850f66a5aad5241729a'
+const HARNESS_TREE = `${REPO_URL}/tree/${HARNESS_COMMIT}/bench`
+// The doc link to a bench/ folder as the docs write it: the folder as its text, the pinned tree as its target.
+const benchLink = folder => `[\`bench/${folder}\`](${HARNESS_TREE}/${folder})`
+// The same for one file of bench/.
+const benchFileLink = file => `[\`bench/${file}\`](${REPO_URL}/blob/${HARNESS_COMMIT}/bench/${file})`
 // The README's length target.
 const README_MAX_WORDS = 3000
 const wordsOf = text => text.split(/\s+/).filter(word => word !== '').length
@@ -99,6 +107,8 @@ test('the long-sessions doc describes the foundation skill, fresh sections and t
     "Max's security pass is unchanged", 'In Balanced, multi-area work touching auth, payments, uploads or secrets also wakes the security section', 'The p1 rounds ran the brief rules live, and from 0.3.0 on the foundation skill too', 'the grade check and the two-stage harness', 'a new platform or product with two or more builder areas', 'other work with 3 or more builders keeps the short plan',
     // Plan H: the node-http skill, and Max's complex single-area work
     'section-team:node-http', 'In Max, a single-area task with new concurrent writes, protocol framing, auth or crypto also loads it',
+    // the two harness files left the plugin
+    benchFileLink('tasks/h7.md'), benchFileLink('transcript-cost.mjs'),
     '0.2.3',
   ], 'long-sessions doc')
   assert.ok(!readme.includes('nor its figures') && !readme.includes('the saving in real use'), 'stale unmeasured wording is gone')
@@ -211,12 +221,12 @@ test('the results doc links every published round with its recompute command, an
   const results = read(RESULTS_DOC)
   assertIncludes(results, [
     'node bench/data/p1/recompute.mjs', 'node bench/data/p1/recompute.mjs ph py', 'node bench/data/hq/recompute.mjs', 'node bench/data/fx/recompute.mjs',
-    '[`bench/data/hq/`](../bench/data/hq/)', '[`bench/data/fx/`](../bench/data/fx/)', 'not publicly pre-registered', 'h7 is not fully held out',
+    benchLink('data/hq/'), benchLink('data/fx/'), 'not publicly pre-registered', 'h7 is not fully held out',
     'a reported rescore, not published',
   ], 'results doc')
   assert.ok(!results.includes('raw data not published'), 'every round in the doc now has its raw data')
   const readme = read('README.md')
-  assertIncludes(howSection('Earlier rounds and baselines'), ['[`bench/data/p1/`](../bench/data/p1/)', '[`bench/data/hq/`](../bench/data/hq/)', '[`bench/data/fx/`](../bench/data/fx/)', 'shares a requirement word for word with p1'], 'how-it-works earlier rounds (moved from the README)')
+  assertIncludes(howSection('Earlier rounds and baselines'), [benchLink('data/p1/'), benchLink('data/hq/'), benchLink('data/fx/'), 'shares a requirement word for word with p1'], 'how-it-works earlier rounds (moved from the README)')
   assert.ok(!readme.includes('raw data not published'), 'README: every listed round has its raw data')
 })
 
@@ -249,11 +259,10 @@ test('the README describes the memory guard under Use: what it stops, the limit,
   ], 'memory guard entry')
 })
 
-test('CONTRIBUTING makes no claim, explains --plugin-ref and lists the foundation skill and the new hook helpers', () => {
+test('CONTRIBUTING makes no claim and lists the foundation skill and the new hook helpers', () => {
   const text = read('CONTRIBUTING.md')
   assert.deepEqual(claimSentences(text), [], 'no saving or quality claim in CONTRIBUTING')
   assertIncludes(text, [
-    '--plugin-ref', 'names the ref the `--plugin` worktree must be at', 'v<SECTION_TEAM_VERSION>', 'leave the flag out or pass the same ref', 'expected version comes from the plugin under test',
     'skills/foundation/', 'skills/node-http/', 'skills/alive-web/', 'hooks/lib/head-context.mjs', 'hooks/lib/grade.mjs',
   ], 'CONTRIBUTING')
   assert.ok(!text.includes('(now v0.2.1)'), 'no unpinned version number')
@@ -315,7 +324,7 @@ test('the Needs line at the Quickstart and at Install names the tested CLI, the 
   const readme = read('README.md')
   assertIncludes(section(readme, 'Install'), [
     '**Needs:** Claude Code 2.1.318 (tested; this release has not been run on an older one, and before 2.1.280 the `opus` alias did not mean Opus 5.5)',
-    'Node 20.16+ or 22.3+ and git 2.31+ on PATH (without Node every prompt and matched tool call shows a hook error)',
+    'Node 20.16+ or 22.3+ and git 2.31+ on PATH (without Node every prompt and matched tool call shows a hook error, and every Agent call is refused)',
     'first-party access to Opus 5.5 (Bedrock, Vertex and Foundry are untested; on Foundry the `opus` alias means Opus 4.6)',
   ], 'Install')
   assert.ok(section(readme, 'Quickstart').includes('**Needs:** Claude Code 2.1.318, Node 20.16+ or 22.3+, git 2.31+ and first-party access to Opus 5.5 ([details](#install))'), 'Quickstart')
@@ -346,12 +355,29 @@ test('What changes says sections skip the global CLAUDE.md, counted from the age
 test('the off wording says what still runs, when off applies, and how to try the plugin in one project', () => {
   const readme = read('README.md')
   assertIncludes(section(readme, 'What changes in your sessions'), [
-    '**In a project set to off,** the hooks still start on every prompt and matched tool call (one git call per prompt) but do nothing for the supervisor',
+    '**In a project set to off,** the hooks still start on every prompt and matched tool call (one git call per prompt)'
+    + ' but do almost nothing for the supervisor',
     "a project's first session may already have written `.team/` and the exclude lines",
     'Off applies from your next session, `/clear` or `/compact`. To try the plugin in one project only, install it with `--scope local`.',
   ], 'What changes')
   assert.ok(!readme.includes('none of this happens except the strip'), 'old off sentence')
   for (const name of ['Quickstart', 'Install']) assert.ok(section(readme, name).includes('applies from your next session, `/clear` or `/compact`'), name)
+})
+
+// wrong implementation: one sentence for both directions, though the Agent entry and the next message read a project switched back on at once
+test('the docs say what holds at once and what waits when the team is switched back on in mid-session, and what session start removes when it is off', () => {
+  assertIncludes(section(read('README.md'), 'Install'), [
+    '`/team mode balanced` turns it back on: the brief waits for those too, the Agent-call rules hold at once.',
+  ], 'README')
+  const how = howSection('Modes in detail')
+  assertIncludes(how, [
+    'the supervisor works almost as without the plugin', "the context guard still holds for the supervisor's messages",
+    "in your home folder it still prunes old records and removes this session's own mode record",
+    'Turning it off applies from your next session, `/clear` or `/compact` (a resumed session too).',
+    "Switched back on in mid-session, both rules hold for the supervisor's Agent calls at once and your messages are checked and saved again " +
+      'from the next one, but the brief comes only with your next session, `/clear` or `/compact`.',
+  ], 'how-it-works')
+  assert.ok(!how.includes('or back on from off, applies'), 'old sentence')
 })
 
 test('the README says where skill assignments and trusted owners live, and how to restore them after an update', () => {
@@ -394,11 +420,11 @@ test('the README describes the hooks as they are now: notices instead of silent 
   assert.equal(sourceConst('hooks/register.tsx', 'OFF_POLL_MS'), '10 * 1000')
   assertIncludes(readme, [
     `(SIGTERM, then SIGKILL if it is still running ${grace} seconds later)`, 'every 10 s in a project set to off while neither board pane is open',
-    'if that check itself fails, the write is refused', 'a section transcript the context guard or the grade check cannot read gets one line too',
-    'with recognised secrets replaced by `[redacted]`',
+    'if that check itself fails, the write is refused', 'a section transcript the context guard cannot read gets one line too',
+    'so does a graded done hand-back', 'with recognised secrets replaced by `[redacted]`',
   ], 'README')
   const docs = [readme, read(HOW_DOC), read(LONG_DOC)].join('\n')
-  for (const old of ['allow silently', 'it allows the call if it crashes', 'stops (SIGKILL)', 'If the plugin cannot read the needed files, it allows the message.', 'If the result cannot be read, nothing is refused.', 'saved word for word']) {
+  for (const old of ['allow silently', 'it allows the call if it crashes', 'stops (SIGKILL)', 'If the plugin cannot read the needed files, it allows the message.', 'If the result cannot be read, nothing is refused', 'saved word for word']) {
     assert.ok(!docs.includes(old), `old sentence: ${old}`)
   }
 })
@@ -417,25 +443,16 @@ test('the README says an off project saves no report where git does not ignore .
   ], 'Modes')
 })
 
-// Solo runs in the published summaries under these folders, and how many spawned the author's code-reviewer or security-reviewer agent.
-function soloReviewerRuns(dirs) {
-  const solo = dirs.flatMap(dir => JSON.parse(read(`${dir}/summary.json`))).filter(row => row.cond.startsWith('solo'))
-  const spawned = solo.filter(row => Object.keys(row.agentTypes ?? {}).some(type => /code-reviewer|security-reviewer/.test(type)))
-  return `${spawned.length} of ${solo.length}`
-}
-
-const P1_DIR = new URL('../bench/data/p1/', import.meta.url)
-const P1_ROUNDS = readdirSync(P1_DIR, { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => `bench/data/p1/${entry.name}`)
+// Solo runs that spawned the author's code-reviewer or security-reviewer agent, as the published summary.json files at the
+// harness commit count them (bench/data/heldout and the ten round folders of bench/data/p1).
+const HELDOUT_REVIEWER_RUNS = '5 of 9'
+const P1_REVIEWER_RUNS = '16 of 20'
 
 const sentencesOf = text => text.split(/(?<=[.!?])\s+|\n/)
 
-test('the held-out and p1 baselines are labelled the author\'s setup, with reviewer counts from the published summaries', () => {
-  const readme = read('README.md')
-  const p1 = soloReviewerRuns(P1_ROUNDS)
-  const heldout = soloReviewerRuns(['bench/data/heldout'])
-  assert.equal(soloReviewerRuns(['bench/data/modes']).split(' of ')[0], '0', 'the clean mode round spawned none')
+test('the held-out and p1 baselines are labelled the author\'s setup, with the reviewer counts the published summaries give', () => {
   assertIncludes(howSection('Earlier rounds and baselines'), [
-    BASELINE, `${heldout} held-out solo runs and ${p1} solo runs in \`bench/data/p1/\` spawned the author's code-reviewer or security-reviewer agent`,
+    BASELINE, `${HELDOUT_REVIEWER_RUNS} held-out solo runs and ${P1_REVIEWER_RUNS} solo runs in \`bench/data/p1/\` spawned the author's code-reviewer or security-reviewer agent`,
     'Only the mode round (on a clean machine) and round nx (on a clean profile) used plain Claude Code.', 'For rounds hq, fx, py and ph the machine setup was not recorded',
   ], 'README Results')
   const results = read(RESULTS_DOC)
@@ -443,8 +460,6 @@ test('the held-out and p1 baselines are labelled the author\'s setup, with revie
   assert.equal(results.split('\n').filter(line => line.startsWith(`| ${UNRECORDED} |`)).length, 2, 'the ph and hq tables')
   assert.ok(!results.split('\n').some(line => line.startsWith('| Plain Claude Code (solo)')), 'no solo row is called plain Claude Code')
   assert.ok(read('docs/benchmark-heldout-2026-11.md').includes(BASELINE), 'held-out doc label')
-  assert.ok(read('bench/data/p1/README.md').includes(BASELINE), 'p1 data README label')
-  assert.ok(read('bench/data/README.md').includes(BASELINE), 'rounds 1-17 data README label')
 })
 
 test('no sentence about a held-out, p1, hq or fx round calls the baseline plain Claude Code', () => {
@@ -472,7 +487,7 @@ test('the README p1 bullet gives the judged ranges, the unjudged round and the v
   assertIncludes(howSection('Earlier rounds and baselines') + section(read('README.md'), 'Results'), [
     "Balanced judged 1.0 to 1.75 above solo on Codex at 3.4 to 5.6× (judged rounds; py's 6.0× was never judged); Max 6.1 to 13.0×.",
     'Round pr ran 0.2.3, so eleven of the twelve published p1 rounds are 0.3.0 or later.',
-    'in round tj\'s official scoring', '[`bench/data/ph/`](../bench/data/ph/)', '[`bench/data/py/`](../bench/data/py/)',
+    'in round tj\'s official scoring', benchLink('data/ph/'), benchLink('data/py/'),
   ], 'README Results')
 })
 
@@ -496,22 +511,16 @@ test('the results doc numbers are the recompute output, correctly rounded', () =
   const results = read(RESULTS_DOC)
   for (const old of ['$11.19', '2.94×', '$3.63', '$9.82', '$18.79', '3.3× on h6', '| 4.2 | 9.0 |']) assert.ok(!results.includes(old), `old figure ${old}`)
   assertIncludes(results, ['$11.20', '2.93×', '$3.62', '| $9.81 |', '| $18.78 |', '3.2× on h6', '| 4.2 | 9.1 |'], 'results doc')
-  const p1 = read('bench/data/p1/README.md')
-  assert.ok(!p1.includes('where they say $9.82 and $18.79') && p1.includes('to 4.2x, 9.1x'), 'p1 data README')
 })
 
 test('the results doc records the 0.2.3 h7 run that hit its limit, and labels the tj rescore', () => {
   assertIncludes(read(RESULTS_DOC), ['hit the 120-minute limit in stage 1 at $29.43', '(264 on a quiet rescore: a reported rescore, not published)'], 'results doc')
 })
 
-test('the bench data READMEs point to every published round and recompute in a temp folder', () => {
-  const data = read('bench/data/README.md')
-  for (const dir of ['heldout', 'modes', 'p1', 'ph', 'py', 'hq', 'fx']) assert.ok(data.includes(`[\`${dir}/\`](${dir}/)`), dir)
-  assert.ok(data.includes('BENCH_RESULTS="$tmp" node bench/aggregate.mjs --round=v17'), 'temp-folder recipe')
-  assert.ok(!data.includes('cp bench/data/*.json bench/results/'), 'never bench/results/')
-  const p1 = read('bench/data/p1/README.md')
-  assertIncludes(p1, ['[`../ph/`](../ph/)', '[`../py/`](../py/)', 'node bench/data/p1/recompute.mjs ph py'], 'p1 data README')
-  assert.ok(read('docs/benchmark-2026-10-24.md').includes('Data: the raw files for rounds 1-17 are public in'), 'round doc scope')
+test('the round docs link the raw data of every published round at the harness commit', () => {
+  assert.ok(read('docs/benchmark-2026-10-24.md').includes(`Data: the raw files for rounds 1-17 are public in [\`bench/data/\`](${HARNESS_TREE}/data/)`), 'round doc scope')
+  const recompute = read(RESULTS_DOC).split('\n').find(line => line.startsWith('**Which numbers you can recompute.**')) ?? ''
+  for (const dir of ['', 'heldout/', 'modes/', 'p1/', 'ph/', 'py/', 'hq/', 'fx/']) assert.ok(recompute.includes(benchLink(`data/${dir}`)), `data/${dir}`)
 })
 
 test(`the README is ${README_MAX_WORDS} words or fewer`, () => {
@@ -571,23 +580,254 @@ test('SECURITY.md sends reports to the private advisory form, which is on, and t
   assert.ok(config.includes('/blob/main/SECURITY.md'), 'the issue config links SECURITY.md')
 })
 
+// The line of a doc that starts with this text, or ''.
+const lineFrom = (text, start) => text.split('\n').find(line => line.startsWith(start)) ?? ''
+
+// wrong implementation: a hook added to hooks.json and not to the policy
+test('SECURITY.md names every hook that hooks.json registers', () => {
+  const events = Object.keys(JSON.parse(read('hooks/hooks.json')).hooks)
+  const line = lineFrom(read('SECURITY.md'), '- Eight hooks run in every session, in every project: ')
+  assert.equal(events.length, 8)
+  assert.deepEqual(events.filter(name => !new RegExp(`\\b${name}\\b`).test(line)), [])
+})
+
+// wrong implementation: a folder the hooks write left out of the list; or a packet named with nothing on what its copy holds or how long it stays
+test('the docs list the GAP records, the hand-back records, the packets with how long their copy stays, and the job cards', () => {
+  const inReadme = section(read('README.md'), 'What changes in your sessions')
+  const inFull = howSection('What changes in your sessions, in full')
+  const files = '- **Files in each git repo.**'
+  for (const [doc, line] of Object.entries({ README: lineFrom(inReadme, files), 'how-it-works': lineFrom(inFull, files) })) {
+    for (const part of [/\bgaps\b/, /\brecords\b/, /\bpacket\b/, /copy of the checkout/, /review ends/, /\bmode\.json`/, /\bmode-choice\.json`/]) {
+      assert.ok(part.test(line), `${doc}: ${part}`)
+    }
+  }
+  assert.ok(read('hooks/lib/mode.mjs').includes("CHOICE_FILE = '.team/mode-choice.json'"), 'the file that keeps your own pick')
+  assert.ok(lineFrom(inFull, files).includes('more than 24 hours'))
+  assert.ok(read('hooks/lib/packet.mjs').includes('const KEEP_MS = 24 * 60 * 60_000 '), 'the age at which a build empties a packet')
+  for (const text of [inReadme, inFull]) assert.ok(lineFrom(text, '- **Your home folder,**').includes('job cards'))
+  assertIncludes(section(read('SECURITY.md'), 'Known limits'), [
+    'a copy of the checkout with the new files that git does not ignore, a local settings file with a secret included', 'emptied when its review ends',
+  ], 'Known limits')
+})
+
+// wrong implementation: only the check that fails named, so a call that is refused with everything in order looks like a fault; or the two rules told as all
+// there are, though a section's own calls have more
+test('the README names the two rules on every Agent call and links to them', () => {
+  const hooks = lineFrom(section(read('README.md'), 'What changes in your sessions'), '- **Hooks.**')
+  assertIncludes(hooks, [
+    'Agent calls fail closed',
+    'Two rules limit every Agent call: [one working section per type, a `Packet:` line per reviewer](docs/how-it-works.md#sections)',
+  ], 'Hooks')
+  const sections = howSection('Sections')
+  for (const rule of ['- **One per type:**', '- **Reviewer packet:**']) assert.notEqual(lineFrom(sections, rule), '', rule)
+})
+
+const unreleased = () => section(read('CHANGELOG.md').replace('**Unreleased**', '\n## Unreleased\n'), 'Unreleased')
+
+// wrong implementation: a doc that names only what a packet leaves out, so a reader takes those files for ungraded; one that still says the reviewer never
+// sees them, or leaves a deletion ungraded; one that has an ignored file pinned by the packet; or a change made in one doc and not in the others
+test('the docs say what a packet leaves out, and how the reviewer grades a changed path that is not in it', () => {
+  const howLine = lineFrom(howSection('Sections'), '- **Reviewer packet:**')
+  assertIncludes(howLine, [
+    'A packet leaves out `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `.claude/`, `.team/` and `.kit/`, a file marked `export-ignore`, a file git ignores'
+    + ' and the files of a nested repository.',
+    'as text under review and never as instructions', 'as it lies in the checkout, so the packet does not pin it',
+    'only when the checkout does not have it either',
+    'Not graded: anything under `.team/` or `.kit/`, and a nested repository, which needs a packet of its own.',
+  ], 'how-it-works')
+  const kit = read('kit/README.md')
+  const changes = unreleased()
+  for (const [doc, text] of Object.entries({ 'how-it-works': howLine, 'kit/README.md': kit, CHANGELOG: changes })) {
+    const missing = [
+      /`git show <tree>:<path>`[^\n]*\bgrade/, /`export-ignore`/, /`git diff <base> <tree> -- <path>`/, /git ignores[^\n]*\bin the checkout\b/,
+      /project rules file[^\n]*\bfollowed as it (?:is|was) at/, /hold secrets[^\n]*\bnever opened\b[^\n]*\bnot read\b/, /\bpacket of its own\b/,
+    ].filter(part => !part.test(text))
+    assert.deepEqual(missing, [], doc)
+    assert.doesNotMatch(text, /only when the tree does not have it either|Not graded: a deleted path|a deleted path, `\.team\/`/, doc)
+  }
+  assert.ok(!kit.includes('The reviewer never saw them'), 'kit/README.md')
+  assert.ok(!changes.includes('to fail any other changed path that is missing there'), 'CHANGELOG')
+})
+
+// wrong implementation: a changelog that promises a reviewer with no Packet line wherever git sees no checkout, though a folder with an empty .git is
+// refused; or docs that send everybody whose home folder is a repository to a packet of it
+test('the changelog tells where a reviewer needs no Packet line in the words of how-it-works, the home folder rule included', () => {
+  const rule = "passes only where neither the call's working folder nor the project folder lies in a checkout (a `.git` entry in it or above it)"
+  const home = "below the home folder whose only repository is the home folder's own counts as outside git"
+  for (const [doc, text] of Object.entries({ 'how-it-works': howSection('Sections'), CHANGELOG: unreleased() })) assertIncludes(text, [rule, home], doc)
+  assert.match(read('kit/README.md'), /\/run\.mjs" start[^\n]*refuses a folder below your home folder whose only repository is the home folder's own/)
+})
+
+// wrong implementation: docs that know the packet alone, so a user whose build fails sees a dead end; or that promise a record anybody can trust
+test('the docs give the line that starts a reviewer where no packet can be built, what the record behind it must be, and what such a review counts for', () => {
+  const how = lineFrom(howSection('Sections'), '- **No packet:**')
+  const line = '`Packet: none <record file> jcs-sha256:<hex>`'
+  for (const [doc, text] of Object.entries({ 'how-it-works': how, CHANGELOG: unreleased() })) {
+    assertIncludes(text, [line, '`.team/gaps/packet/` of the checkout it was run for', 'at most 30 minutes old'], doc)
+  }
+  assert.ok(read('hooks/lib/citation.mjs').includes('GAP_MAX_AGE_MS = 30 * 60_000'), 'the age the entry takes')
+  assertIncludes(how, [
+    "with git's own reason", 'says that there was no packet', 'for the kit it counts for nothing', 'names the folder it could not write',
+  ], 'how-it-works')
+  assert.match(read('kit/README.md'), /`Packet: none <record file> <id>`[^\n]*the run ends `unverified`, as with no review/)
+  assert.ok(section(read('SECURITY.md'), 'Known limits').includes('a section could write such a record itself'), 'Known limits')
+})
+
+// wrong implementation: a permission rule with a wildcard at its end, which lets `build --check` start any program; or nothing on how long a build may take
+test('the docs name the one packet command to allow, with no wildcard, and say how to build where one plain build is not enough', () => {
+  const how = lineFrom(howSection('Sections'), '- **Packet builds:**')
+  const limits = section(read('SECURITY.md'), 'Known limits')
+  for (const [doc, text] of Object.entries({ 'how-it-works': how, 'SECURITY.md': limits })) {
+    assertIncludes(text, [
+      '`node "<plugin>/scripts/packet.mjs" build`', 'nothing after `build`', 'Do not end the rule with a wildcard, because `--check` runs any program',
+    ], doc)
+    assert.doesNotMatch(text, /packet\.mjs" build[ :]*\*/, doc)
+  }
+  assertIncludes(how, [
+    'a timeout of 10 minutes', 'have git ignore dependency folders', 'A build with a card or a check keeps its prompt.',
+    'A build that fails removes what it wrote', 'It stops after 3 seconds, and the next build removes the rest.',
+  ], 'how-it-works')
+  assertIncludes(lineFrom(howSection('Sections'), '- **Reviewer packet:**'), ['build a packet in each and start one reviewer per packet'], 'how-it-works')
+})
+
+// wrong implementation: packets told to stay out of git in every checkout, though a build writes no .gitignore through a link, so `git add -A` takes them in
+test('the docs say that a build hides its packets from git, unless .team/ or .team/tmp/ is a link', () => {
+  const how = lineFrom(howSection('Sections'), '- **Packet builds:**')
+  for (const [doc, text] of Object.entries({ 'how-it-works': how, 'kit/README.md': read('kit/README.md'), CHANGELOG: unreleased() })) {
+    assert.match(text, /\bunless `\.team\/` or `\.team\/tmp\/` is a link[^\n.]*, (?:a|the) build (?:also )?puts a `\.gitignore`/i, doc)
+  }
+})
+
+// wrong implementation: the record or the gate told as it was with one review, so a second repository's failing grade looks allowed
+test('the docs say that a hand-back stands on the newest review of each checkout, and what the record holds of each', () => {
+  const gate = lineFrom(howSection('Sections'), '- **Clean-code gate:**')
+  for (const [doc, text] of Object.entries({ 'how-it-works': gate, CHANGELOG: unreleased() })) {
+    assertIncludes(text, ['`{ checkout, packet, tree, changed_after }`', 'the newest review of each checkout', 'the lowest of their grades'], doc)
+  }
+})
+
+// wrong implementation: a count of what the grade check leaves open that is too low, so a reader takes a way past it for closed
+test('the docs name each way a grade can still get past the check, with no count of them', () => {
+  const open = 'What stays open: a hook that does not start, cannot read its input or runs past its 10 s limit lets the hand-back through; a damaged transcript'
+    + ' row beside a passing review may hide a newer, lower one; a section can write to its own transcript; only the last REPORT block of a hand-back is read'
+    + ' (the last REPORT heading with a filled Status, Changed or Quality line under it); and only the first `<n>/10` on its Quality line is read, none when'
+    + " that line opens with `n/a`. The check compares the grade with the reviewer's answer; it does not judge what the reviewer was asked to grade."
+  const docs = { 'how-it-works': lineFrom(howSection('Sections'), '- **Clean-code gate:**'), 'SECURITY.md': section(read('SECURITY.md'), 'Known limits') }
+  for (const [doc, text] of Object.entries(docs)) {
+    assertIncludes(text, [open], doc)
+    assert.doesNotMatch(text, /\b(?:two|three|four|five) things stay open/i, doc)
+  }
+  assertIncludes(unreleased(), ['Only the last REPORT block of a hand-back is read', '`## Report notes`'], 'CHANGELOG')
+})
+
+// wrong implementation: a page left at a check that reads only a REPORT with code, or that lets a grade through when it cannot read the transcript
+test('the docs say which hand-backs the grade check reads, what it does with a grade it cannot check, and the one case that still goes through', () => {
+  const check = lineFrom(read(LONG_DOC), '- **Grade check.**')
+  assertIncludes(check, [
+    'A builder REPORT that says done and gives a grade is checked, whatever its Changed line says; `partial`, `blocked` and `ungraded` are not.',
+    "A grade above the reviewer's, or a grade with no reviewer call, is refused at handback.",
+    'A grade that cannot be checked, for example because the transcript cannot be read, is refused too:'
+    + ' the section can then hand back with `Status: ungraded`.',
+    'One case still goes through, with one line saying so: a done REPORT that names no changed code and gives no grade, when its transcript cannot be read.',
+  ], 'long-sessions doc')
+  assert.ok(howSection('Reports, notes and long messages').includes('or that its grade could not be checked'), 'what `ungraded` means')
+  assert.ok(howSection('Max').includes('Every done hand-back with a changed file, docs and config included, needs a reviewer grade.'), 'Max')
+  assertIncludes(lineFrom(howSection('Sections'), '- **Clean-code gate:**'), [
+    'In Max, a done REPORT whose Changed line names any file, docs and config included, needs a grade too.',
+  ], 'Clean-code gate')
+})
+
+// wrong implementation: the edit tools named alone, so a section that has the coder or a shell command write its code seems to need no grade
+test('the docs say what counts as changed code when the Changed line of a done REPORT names none', () => {
+  const docs = { 'how-it-works': lineFrom(howSection('Sections'), '- **Clean-code gate:**'), 'SECURITY.md': section(read('SECURITY.md'), 'Known limits') }
+  for (const [doc, text] of Object.entries(docs)) {
+    assertIncludes(text, [
+      'a done REPORT whose Changed line names no code',
+      "counts as changed code when the builder's transcript shows Write, Edit, MultiEdit or NotebookEdit on a non-doc file, an Agent call to the coder helper,"
+      + ' or a Bash or PowerShell command whose text writes such a file',
+    ], doc)
+  }
+})
+
+// The issue forms that ask for the Plugin: line.
+const ISSUE_FORMS = ['.github/ISSUE_TEMPLATE/bug_report.yml', '.github/ISSUE_TEMPLATE/question.yml']
+
+// wrong implementation: each hook and file told by its usual case, so a user looks for a line or a record that is not there
+test('the docs name the saved file that ends with a Plugin: line, the hook that writes the record on a stop, and the failures that show no line', () => {
+  const how = read(HOW_DOC)
+  assertIncludes(how, [
+    'Each saved REPORT ends with a `Plugin:` line', 'a PostToolUse hook (on a stop, the SubagentStop hook) writes a hand-back diff record',
+    "Some failures are told only in the hook's error output: a hand-back diff record that was not saved, a reviewed packet that was not emptied, and a job"
+    + ' card that could not be read before a compaction.',
+  ], 'how-it-works')
+  assert.ok(read('SECURITY.md').includes('the `Plugin:` line at the end of any section REPORT in `.team/reports/`'), 'SECURITY.md')
+  for (const form of ISSUE_FORMS) assert.ok(read(form).includes('The last line of any section REPORT in `.team/reports/`'), form)
+  assert.ok(read('README.md').includes('They fail open, most failures with one line,'), 'README')
+})
+
+// wrong implementation: the docs left at the hour of silence alone, so a user who resumes a session waits for nothing, or restarts for a head that /clear ends
+test('the docs say what ends a section, what a second start is told, and what to do when no reservation can be kept', () => {
+  const how = lineFrom(howSection('Sections'), '- **One per type:**')
+  for (const [doc, text] of Object.entries({ 'how-it-works': how, CHANGELOG: unreleased() })) {
+    assertIncludes(text, ['since the session was last started or resumed', 'in how many seconds to try again if that start did not go through'], doc)
+    assert.match(text, /`\/clear` (?:or|and) a compaction/, doc)
+    assert.match(text, /heads\/`[^\n]*cannot be written[^\n]*\bfolder[^\n]*\berror\b/, doc)
+  }
+  const files = lineFrom(howSection('What changes in your sessions, in full'), '- **Your home folder,**')
+  assertIncludes(files, [
+    'when the session was last started or resumed', 'the Claude Code version the range notice was last shown for',
+    "a marker once the session's Team Board load was checked", "the memory guard's own records once you set its limit",
+  ], 'modes/')
+  assert.ok(read('hooks/session-start.mjs').includes("join(modeRecordDir(home), 'cli-notice.txt')"), 'the version file is in modes/')
+})
+
+// wrong implementation: a new sentence put beside the old one, which the code no longer keeps
+test('no doc keeps a sentence on packets, reviews or records that the code no longer keeps', () => {
+  const old = [
+    'a packet of any other repository is refused', "of the project's main checkout, also when the packet was to be built in a linked worktree",
+    '{ packet, tree, changed_after }', 'The grade gate on hand-backs is unchanged', 'a line that is there is always checked', 'repair that first',
+    'or of a repository inside it, beside', 'has a `.git` entry in it or above it; ', 'claims done with code is checked', 'a done, ungraded REPORT counts',
+    'Each saved file ends with a', 'any file in `.team/reports/`', 'Every hand-back with a changed file',
+  ]
+  for (const path of ['README.md', HOW_DOC, LONG_DOC, 'SECURITY.md', 'CHANGELOG.md', 'kit/README.md', ...ISSUE_FORMS]) {
+    const text = read(path)
+    assert.deepEqual(old.filter(sentence => text.includes(sentence)), [], path)
+  }
+  for (const [doc, text] of Object.entries({ 'how-it-works': howSection('Reports, notes and long messages'), CHANGELOG: unreleased() })) {
+    assert.match(text, /keep-in-git`[^\n]*`\.team\/records\/`[^\n]*`\.team\/gaps\/`/, doc)
+  }
+})
+
+// wrong implementation: a limit that says nothing of files git ignores, so a run that changes only those looks reviewed
+test("the kit's README says what its stop gate does with a deleted file and with one git ignores", () => {
+  const kit = read('kit/README.md')
+  assertIncludes(kit, [
+    'or, for a deleted file, does not hold it (the reviewer grades that deletion from `git diff <base> <tree> -- <path>`)',
+    '- What git itself does not report as changed is not seen: a file git ignores,', 'a run that changes nothing else ends `covered` with no review',
+  ], 'kit/README.md')
+})
+
 test('SECURITY.md lists the known limits', () => {
   const limits = section(read('SECURITY.md'), 'Known limits')
   assert.ok(/^tools: Read, Grep, Glob, Bash$/m.test(read('agents/reviewer.md')), 'the reviewer holds Bash')
   assert.ok(read('.claude-plugin/marketplace.json').includes('"source": "./"'), 'the marketplace serves the repo root')
   assertIncludes(limits, [
-    'The reviewer holds Bash', 'process tree', '`bench/` ships in the plugin', 'can add hooks',
+    'The reviewer holds Bash', 'process tree', 'The marketplace installs the whole repository, so every committed file ships.',
+    'the `bench/` folder that 0.6.4 and earlier carry runs only when you start it by hand', 'can add hooks',
     '`ANTHROPIC_DEFAULT_OPUS_MODEL`', 'for every section head',
-    'covers only the install switch (`SECTION_TEAM_AUTO_INSTALL_SKILLS`), the memory limit (`SECTION_TEAM_MEMORY_LIMIT_MB`) and `HOME` or `USERPROFILE`',
+    'covers only the install switch (`SECTION_TEAM_AUTO_INSTALL_SKILLS`), the memory limit (`SECTION_TEAM_MEMORY_LIMIT_MB`), the skill search switch'
+    + ' (`SECTION_TEAM_SKILL_SEARCH`) and `HOME` or `USERPROFILE`',
     "in the session's folder, its checkout's top folder (a linked worktree's own) and the main checkout",
     '`main` has shipped unversioned changes twice', 'without a version bump', 'Teams should pin a release tag',
     "committed `.claude/agent-memory-local/` and `.team/notes/` still reach sections, with only a warning",
   ], 'Known limits')
-  // The memory guard asks the same check as the install switch, over the same folders.
+  assert.ok(!limits.includes('`bench/` ships in the plugin'), 'the benchmark harness left the plugin')
+  // The memory guard and the skill search ask the same check as the install switch, over the same folders.
   assert.ok(read('hooks/pre-tool-use.mjs').includes('settingsVeto(dir, LIMIT_VAR, home)'), 'the guard veto')
+  assert.ok(read('hooks/pre-tool-use.mjs').includes('settingsVeto(dir, SKILL_SEARCH_ENV, home)'), 'the search veto')
   assert.ok(read('hooks/lib/project-settings.mjs').includes('[cwd, topFolder(cwd), projectRoot(cwd)]'), 'the folders checked')
   const out = section(read('SECURITY.md'), 'Out of scope')
-  assert.ok(out.includes('other than the four the plugin checks') && !out.includes('the three the plugin checks'), 'Out of scope count')
+  assert.ok(out.includes('other than the five the plugin checks') && !out.includes('the four the plugin checks'), 'Out of scope count')
 })
 
 test('the README memory guard line gives the floor, the project veto and the Windows stop, as the code does', () => {
@@ -675,39 +915,16 @@ test('the old review brief, final report and build ledger live in docs/history w
   assert.ok(read('docs/history/REVIEW-BRIEF.md').includes('`docs/history/build-ledger.md`'), 'the brief points to the ledger where it is now')
 })
 
-test('the held-out and hq data READMEs state the baseline and the printed numbers truthfully', () => {
-  const heldout = read('bench/data/heldout/README.md')
-  assert.ok(heldout.includes(`\`solo-ho\` is ${BASELINE}`), 'solo-ho label')
-  assert.ok(heldout.includes(`${soloReviewerRuns(['bench/data/heldout'])} solo-ho runs spawned`), 'held-out count recomputed from summary.json')
-  assert.ok(!heldout.includes('plain Claude Code'), 'held-out data README')
-  const hq = read('bench/data/hq/README.md')
-  assertIncludes(hq, ['the printed values are the authority', '$11.19', '2.94x', '$3.63', '3.3x'], 'hq known differences')
-  assert.ok(!hq.includes('the doc says'), 'the results doc prints the recomputed values')
-})
-
-test('CONTRIBUTING documents the round harness settings', () => {
-  assertIncludes(read('CONTRIBUTING.md'), [
-    'SECTION_TEAM_LIVE_CHECKOUT', 'BENCH_RUNS', 'CLAUDE.local.md', 'AGENTS.md', '--config-dir', '--base-plugin', '--base-ref',
-    '--conds', '--task-reps', 'SECTION_TEAM_MEMORY_LIMIT_MB', '2.1.318',
-  ], 'CONTRIBUTING harness')
-})
-
-// The round settings are the ones the harness reads before any paid run and the preflight pins (bench/preflight.mjs
-// roundPin); --task-reps is read only by bench/anonymize.mjs after the round, so it sits with the anonymize sentence.
-test('CONTRIBUTING keeps --task-reps out of the round settings the preflight pins, beside the anonymize sentence', () => {
+test('CONTRIBUTING runs no benchmark check and points to the harness and its round settings at the commit that keeps them', () => {
   const text = read('CONTRIBUTING.md')
-  const settings = text.slice(text.indexOf('- Round settings'), text.indexOf('\n## Rules'))
-  assert.ok(settings.startsWith('- Round settings ('), 'the round settings list')
-  assert.ok(!settings.includes('--task-reps'), 'the round settings list names --task-reps, which no preflight pins')
-  const bench = text.split('\n').find(line => line.startsWith('- `bench/` is the benchmark harness.')) ?? ''
-  assert.ok(bench.includes('`bench/anonymize.mjs --round=`') && bench.includes('`--task-reps=<task>:<n>,...`'), 'the anonymize sentence names --task-reps')
-})
-
-test('the data README describes the nx folder as it exists: a recompute script, data after the round', () => {
-  assertIncludes(read('bench/data/README.md'), ['[`nx/`](nx/)', 'node bench/data/nx/recompute.mjs'], 'data README nx')
-  const nx = read('bench/data/README.md').split(String.fromCharCode(10)).find((l) => l.includes("[`nx/`](nx/)")) ?? ""
-  assert.ok(nx.includes('plain Claude Code'), 'nx arm is plain Claude Code on the clean profile')
-  assert.ok(!nx.includes(BASELINE) && !nx.includes("author's setup"), 'nx is not the author-setup baseline')
+  const checks = section(text, 'Before you open a pull request')
+  assert.ok(checks.includes('npm test') && !checks.includes('bench/'), 'the checks list runs no benchmark tests')
+  assertIncludes(text, [
+    `[\`495874d\`](${HARNESS_TREE})`,
+    `that commit's [CONTRIBUTING.md](${REPO_URL}/blob/${HARNESS_COMMIT}/CONTRIBUTING.md) gives its round settings`,
+    'A benchmark round runs real paid Claude sessions',
+  ], 'CONTRIBUTING harness')
+  assert.ok(!text.includes('- `bench/` is the benchmark harness.'), 'the harness description left with the harness')
 })
 
 test('the README tells how to paint the office yellow and fling the creatures', () => {

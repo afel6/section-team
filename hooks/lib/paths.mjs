@@ -2,10 +2,13 @@ import { execFileSync } from 'node:child_process'
 import { appendFileSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, unlinkSync, writeFileSync, writeSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { gitTimeout } from './deadline.mjs'
+import { gitEnv } from './digest.mjs'
 
+// git answers for the repository cwd is in, whatever a GIT_DIR in the environment names (gitEnv).
 function git(cwd, args) {
   try {
-    return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 }).trim() || null
+    return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: gitTimeout(), env: gitEnv() }).trim() || null
   } catch {
     return null
   }
@@ -14,7 +17,7 @@ function git(cwd, args) {
 // Whether git ignores a path relative to cwd (check-ignore exits 0); false outside git or on any git error.
 export function isIgnored(cwd, path) {
   try {
-    execFileSync('git', ['-C', cwd, 'check-ignore', '-q', path], { stdio: 'ignore', timeout: 5000 })
+    execFileSync('git', ['-C', cwd, 'check-ignore', '-q', path], { stdio: 'ignore', timeout: gitTimeout(), env: gitEnv() })
     return true
   } catch {
     return false
@@ -37,17 +40,18 @@ export function excludeFile(cwd) {
 // The memory pattern starts with **/ because a pattern with a slash in the middle only matches at the repo root, and sessions start in subfolders too.
 const TEAM_FORMS = ['.team/']
 const MEMORY_FORMS = ['**/.claude/agent-memory-local/', '**/.claude/agent-memory-local']
-const NEAR_MISS_FORMS = ['.team/near-miss/', '.team/near-miss']
+// What stays out of git also with .team/keep-in-git: copies that are broken on purpose, and the hand-back and GAP records, new files with every job.
+const NEVER_KEPT = ['near-miss', 'records', 'gaps'].map(name => [`.team/${name}/`, `.team/${name}`])
 
 // Appends the missing lines in one write, in the file's own line ending; existing lines are never rewritten: .team/, or only
-// .team/near-miss/ when .team/keep-in-git exists (those copies are broken on purpose), and always the section memory folders.
+// the folders of NEVER_KEPT when .team/keep-in-git exists, and always the section memory folders.
 // True when something was added; false outside git.
 export function ensureExcluded(cwd, root) {
   const file = excludeFile(cwd)
   if (!file) return false
   const current = existsSync(file) ? readFileSync(file, 'utf8') : ''
   const present = new Set(current.split(/\r?\n/).map(line => line.trim()))
-  const wanted = [existsSync(join(root, '.team', 'keep-in-git')) ? NEAR_MISS_FORMS : TEAM_FORMS, MEMORY_FORMS]
+  const wanted = [...(existsSync(join(root, '.team', 'keep-in-git')) ? NEVER_KEPT : [TEAM_FORMS]), MEMORY_FORMS]
   const missing = wanted.filter(forms => !forms.some(form => present.has(form))).map(([line]) => line)
   if (missing.length === 0) return false
   const eol = current.includes('\r\n') ? '\r\n' : '\n'
@@ -150,6 +154,13 @@ export function projectDirOf(input, env = process.env) {
   const usable = dir => typeof dir === 'string' && isAbsolute(dir)
   if (usable(env.CLAUDE_PROJECT_DIR)) return env.CLAUDE_PROJECT_DIR
   return usable(input?.cwd) ? input.cwd : null
+}
+
+// The folder every .team record of a hook event goes under (the plan file, GAP records, hand-back records): the project root of the
+// event's project folder, so a linked worktree or a subfolder cwd writes under the main checkout. null with no usable folder.
+export function recordRoot(input, env = process.env) {
+  const dir = projectDirOf(input, env)
+  return dir === null ? null : projectRoot(dir)
 }
 
 // One line for the user: the error code alone (so no path reaches the screen), or the message on one line.

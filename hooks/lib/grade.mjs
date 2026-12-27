@@ -1,7 +1,14 @@
-import { readFileSync } from 'node:fs'
-import { contentOf, subagentBase, unread } from './head-context.mjs'
+import { realpathSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { resolve } from 'node:path'
+import { contentOf, subagentBase } from './head-context.mjs'
+import { citationIn } from './packet.mjs'
+import { readRows } from './transcript.mjs'
 
-const REVIEWER_TYPE = 'section-team:reviewer'
+export const REVIEWER_TYPE = 'section-team:reviewer'
+// The kit's reviewer: the same agent and pass mark, installed by the kit plugin, so its type carries the kit's namespace.
+export const KIT_REVIEWER_TYPE = 'kit:reviewer'
+export const REVIEWER_TYPES = Object.freeze([REVIEWER_TYPE, KIT_REVIEWER_TYPE])
 const NO_REVIEWER_CALL = 'section-team: your REPORT gives a grade, but no reviewer call is in your transcript. Run section-team:reviewer on your changed files.'
 const AGENT_ID = /agentId:\s*([\w-]+)/g
 // A line of the GRADE block: the harness indents it and a model may bold it. Prose that only mentions an overall grade does not start with it.
@@ -14,8 +21,35 @@ const FIXES_LINE = /^[ \t*_#>-]*Fixes[ \t*_]*:/i
 const lastMatch = (pattern, text) => [...text.matchAll(pattern)].at(-1)?.[1]
 // Assistant turns only: transcripts also keep copies of API requests, later in the file than the results of the calls they copy.
 const toolUsesOf = entry => (entry?.type === 'assistant' ? contentOf(entry).filter(part => part?.type === 'tool_use') : [])
-const isReviewerCall = part => (part.name === 'Agent' || part.name === 'Task') && part.input?.subagent_type === REVIEWER_TYPE
+// Whether a part of a row's content, whatever it holds, is a call that starts a reviewer.
+const isReviewerCall = part =>
+  part?.type === 'tool_use' && (part.name === 'Agent' || part.name === 'Task') && REVIEWER_TYPES.includes(part.input?.subagent_type)
 const textOf = content => (Array.isArray(content) ? content.map(part => part?.text ?? '').join('\n') : String(content ?? ''))
+// What stands before the last /.team/ of a path.
+const CHECKOUT_OF = /^(.+)[\\/]\.team[\\/]/is
+
+// The checkout as one word, however a path names it: its real path, on Windows in lower case; one that is no longer there, as written.
+function checkoutKey(checkout) {
+  let real = checkout
+  try {
+    real = realpathSync.native(checkout)
+  } catch { /* not there: as written */ }
+  return process.platform === 'win32' ? real.toLowerCase() : real
+}
+
+// The reviews a hand-back stands on, oldest first: the newest reviewer call for each checkout that a Packet line cites (the part of its path before
+// /.team/), and one that cites none only when it is the last of all. Each is { id, at, cited, checkout, key }: the call's id and row, what its prompt cites
+// (citationIn) and that checkout, null without one. A call whose result is an error, one the Agent entry refused, started no reviewer.
+export function reviewsOf(rows) {
+  const failed = new Set(rows.flatMap(contentOf).filter(part => part?.type === 'tool_result' && part.is_error === true).map(part => part.tool_use_id))
+  const calls = rows.flatMap((row, at) => toolUsesOf(row).filter(part => isReviewerCall(part) && !failed.has(part.id)).map(({ id, input }) => {
+    const cited = citationIn(input.prompt)
+    const path = cited.folder ?? cited.gap
+    const checkout = path === undefined ? null : CHECKOUT_OF.exec(resolve(path))?.[1] ?? null
+    return { id, at, cited, checkout, key: checkout === null ? null : checkoutKey(checkout) }
+  }))
+  return calls.filter((call, n) => (call.key === null ? n === calls.length - 1 : calls.findLastIndex(({ key }) => key === call.key) === n))
+}
 
 // Who a queued hand-back comes from. Anything else queued (a message from the supervisor) has no sender.
 export function senderOf(prompt) {
@@ -48,65 +82,100 @@ function itemScores(answer) {
   })
 }
 
-const lowItemReason = (item, min) => `section-team: the reviewer scored ${item.name} ${item.score}/10, under the ${min}/10 minimum for an item. Give the fix list to a coder and grade again with a new Agent \`section-team:reviewer\` call, or hand back with \`Status: partial\` once the fix rounds are used.`
-
-const UNREAD_HANDBACK = unread('hand-back')
-const DECIDED = reason => ({ reason, notice: null })
-
-// The verdict on a section's rows. A shape this code does not know (no tool call at all, or a reviewer answer with no Overall line) proves
-// nothing, so the gate allows it with the one-line notice. skipped: rows that were not JSON, which may have held the call.
-function refusal(entries, quality, gate, skipped) {
-  const at = entries.findLastIndex(entry => toolUsesOf(entry).some(isReviewerCall))
-  if (at < 0) {
-    if (!entries.some(entry => toolUsesOf(entry).length > 0) || skipped > 0) return UNREAD_HANDBACK
-    return DECIDED(NO_REVIEWER_CALL)
-  }
-  const answers = reviewerAnswers(entries.slice(at + 1), toolUsesOf(entries[at]).findLast(isReviewerCall).id)
-  const answer = answers.findLast(text => lastMatch(OVERALL_LINE, text) !== undefined)
-  if (answer === undefined) return UNREAD_HANDBACK
-  const said = Number(lastMatch(OVERALL_LINE, answer))
-  if (quality > said) return DECIDED(`section-team: your REPORT says ${quality}/10, but the reviewer said ${said}/10. Report the reviewer's grade.`)
-  const min = gate?.minItem ?? null
-  const low = min === null ? undefined : itemScores(answer).find(item => item.score < min)
-  return DECIDED(low ? lowItemReason(low, min) : null)
+// The grade a reviewer's answer gives: its last Overall line and the lowest item score of the block after it (null when the block scores
+// no item), or null when the answer has no Overall line.
+export function gradeOf(answer) {
+  const overall = lastMatch(OVERALL_LINE, String(answer ?? ''))
+  if (overall === undefined) return null
+  const scores = itemScores(String(answer)).map(item => item.score)
+  return { overall: Number(overall), min_item: scores.length === 0 ? null : Math.min(...scores) }
 }
 
-// The rows of a transcript that are JSON, and how many were not (a half-written last line, a damaged row); null when the file cannot be read.
+const lowItemReason = (item, min) => `section-team: the reviewer scored ${item.name} ${item.score}/10${item.where}, under the ${min}/10 minimum for an item.`
+  + ' Give the fix list to a coder and grade again with a new Agent `section-team:reviewer` call, or hand back with `Status: partial` once the fix rounds'
+  + ' are used.'
+
+const LOWEST_GRADE = 'Report the lowest grade. When it is under the pass mark, have that review done again with a new Agent `section-team:reviewer` call, or'
+  + ' hand back with `Status: partial`.'
+
+const DECIDED = reason => ({ reason, notice: null })
+
+// The refusal of a grade that could not be checked: why it could not, and the way on. A section can always hand back as ungraded, and what kept the check
+// from working may be over at the next try; an answer with no grade in it stays as it is, so that review is done again.
+const TRY_AGAIN = 'Try the hand-back once more. If it is refused again, hand back with `Status: ungraded` and say why: the supervisor has the work graded.'
+const REVIEW_AGAIN = 'Run section-team:reviewer again with a new Agent call and report the grade it gives, or hand back with `Status: ungraded` and say why.'
+export const uncheckedReason = (quality, why, next = TRY_AGAIN) =>
+  `section-team: your REPORT says ${quality}/10, but ${why}, so the grade cannot be checked. ${next}`
+
+// Why no review stands behind a grade, when the rows hold none that started. skipped: rows that were not JSON, which may have held the call.
+function noReviewReason(entries, quality, skipped) {
+  const calls = entries.flatMap(toolUsesOf)
+  if (calls.some(isReviewerCall)) return uncheckedReason(quality, 'every reviewer call in your transcript ended in an error')
+  if (skipped > 0) return uncheckedReason(quality, 'some rows of your transcript cannot be read and the others hold no reviewer call')
+  return calls.length === 0 ? uncheckedReason(quality, 'your transcript holds no tool call') : NO_REVIEWER_CALL
+}
+
+// The verdict on a section's rows: the REPORT is held to the lowest grade of the reviews it stands on (reviewsOf), and each item of each to the minimum.
+// A shape this code does not know (no tool call at all, or a reviewer answer with no Overall line) proves nothing, so it backs no grade.
+function refusal(entries, quality, gate, skipped) {
+  const reviews = reviewsOf(entries)
+  if (reviews.length === 0) return DECIDED(noReviewReason(entries, quality, skipped))
+  const isOne = reviews.length === 1
+  const answers = reviews.map(({ id, at, checkout }) => ({
+    answer: reviewerAnswers(entries.slice(at + 1), id).findLast(text => lastMatch(OVERALL_LINE, text) !== undefined),
+    where: isOne || checkout === null ? '' : ` for ${checkout}`,
+  }))
+  const graded = answers.filter(({ answer }) => answer !== undefined)
+    .map(({ answer, where }) => ({ answer, where, said: Number(lastMatch(OVERALL_LINE, answer)) }))
+  const over = graded.filter(({ said }) => quality > said).sort((a, b) => a.said - b.said)[0]
+  if (over !== undefined) {
+    const next = isOne ? "Report the reviewer's grade." : LOWEST_GRADE
+    return DECIDED(`section-team: your REPORT says ${quality}/10, but the reviewer said ${over.said}/10${over.where}. ${next}`)
+  }
+  const min = gate?.minItem ?? null
+  const items = min === null ? [] : graded.flatMap(({ answer, where }) => itemScores(answer).map(item => ({ ...item, where })))
+  const low = items.find(item => item.score < min)
+  if (low !== undefined) return DECIDED(lowItemReason(low, min))
+  const silent = answers.find(({ answer }) => answer === undefined)
+  if (silent === undefined) return DECIDED(null)
+  return DECIDED(uncheckedReason(quality, `the reviewer's answer${silent.where} in your transcript has no \`Overall: <n>/10\` line`, REVIEW_AGAIN))
+}
+
+// The transcript's rows (readRows), or null when the file cannot be read.
 function transcriptEntries(file) {
-  let lines
   try {
-    lines = readFileSync(file, 'utf8').split('\n').filter(line => line.trim() !== '')
+    return readRows(file)
   } catch {
     return null
   }
-  const entries = []
-  for (const line of lines) {
-    try {
-      entries.push(JSON.parse(line))
-    } catch { /* skipped, and counted below */ }
-  }
-  return { entries, skipped: lines.length - entries.length }
+}
+
+// The section's own transcript as { entries, skipped }, or null when it cannot be found or read.
+function ownRows(e) {
+  const base = subagentBase(e, e?.agent_id)
+  return base === null ? null : transcriptEntries(`${base}.jsonl`)
 }
 
 // The verdict for a REPORT whose grade the section's own transcript does not back. quality is the REPORT's grade;
-// gate is the mode's, and its minItem is the lowest score the reviewer may have given any item.
-// Hooks fail open, so a transcript that cannot be found, read or decided on denies nothing, and the user is told the hand-back went unchecked.
+// gate is the mode's, and its minItem is the lowest score the reviewer may have given any item (null: the grade alone is checked).
+// A grade passes only on what the transcript shows, so one that cannot be found, read or decided on refuses it and says so.
 // The whole file is read, unlike the resume guard's tail: a missing call refuses here, and real reviewer calls sit up to megabytes
 // from the end. It runs once per graded handback, not on every message.
 export function gradeCheck(e, quality, gate) {
-  const base = subagentBase(e, e?.agent_id)
-  const rows = base === null ? null : transcriptEntries(`${base}.jsonl`)
-  return rows === null ? UNREAD_HANDBACK : refusal(rows.entries, quality, gate, rows.skipped)
+  const rows = ownRows(e)
+  return rows === null ? DECIDED(uncheckedReason(quality, 'your transcript is missing or cannot be read')) : refusal(rows.entries, quality, gate, rows.skipped)
 }
 
-const WRITE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit'])
+const WRITE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit'])
+const fileOf = part => part.input?.file_path ?? part.input?.notebook_path // NotebookEdit names its file by notebook_path
 const SHELL_TOOLS = new Set(['Bash', 'PowerShell'])
 const DOC_PATH = /(?:\.(?:md|mdx|txt|rst|adoc)$|(?:^|[\\/])(?:docs|\.team)[\\/])/i
-const isCodeFile = path => typeof path === 'string' && !DOC_PATH.test(path)
+export const isCodeFile = path => typeof path === 'string' && !DOC_PATH.test(path)
 
 // A shell write's target counts when it looks like a file path (a dot or a slash, not a number) and is no null device.
 const pathLike = w => /[./\\]/.test(w) && !/^[\d.]+$/.test(w) && !/^(?:\/dev\/null|\$null|nul)$/i.test(w)
-const unquote = w => w.replace(/^["']+|["']+$/g, '')
+// The quotes at both ends of a word go. Those at its end start where no quote comes before them, so a long run inside the word is tried once.
+const unquote = w => w.replace(/^["']+|(?<!["'])["']+$/g, '')
 // A > or >> redirect and its target; => and -> are arrows, and >&1 names a stream.
 const REDIRECT = /(?<![-=])>>?[ \t]*([^\s;&|<>()`]+)/g
 const WRITE_VERB = /^(?:tee|sed|set-content|add-content|out-file)$/i
@@ -133,20 +202,43 @@ function shellTargets(command) {
   return targets.filter(w => typeof w === 'string').map(unquote)
 }
 
-// A call that writes code: Write, Edit or MultiEdit on a file that is no doc, a job for the section-team coder helper, or a Bash or
+// The code files (no docs, no null device) a shell command writes.
+const codeTargets = command => shellTargets(command).filter(t => pathLike(t) && isCodeFile(t))
+
+// A call that writes code: Write, Edit, MultiEdit or NotebookEdit on a file that is no doc, a job for the section-team coder helper, or a Bash or
 // PowerShell command that writes a file that is no doc.
-const writesCode = part => (WRITE_TOOLS.has(part.name) && isCodeFile(part.input?.file_path))
+const writesCode = part => (WRITE_TOOLS.has(part.name) && isCodeFile(fileOf(part)))
   || ((part.name === 'Agent' || part.name === 'Task') && /coder$/.test(String(part.input?.subagent_type ?? '')))
-  || (SHELL_TOOLS.has(part.name) && typeof part.input?.command === 'string' && shellTargets(part.input.command).some(t => pathLike(t) && isCodeFile(t)))
+  || (SHELL_TOOLS.has(part.name) && typeof part.input?.command === 'string' && codeTargets(part.input.command).length > 0)
 
 // Whether the section's own transcript shows it wrote code (writesCode; a doc is .md, .txt and the like, or under docs/ or .team/):
 // true or false, or null when the transcript cannot be read. For a REPORT whose Changed line names no code.
 export function wroteCode(e) {
-  const base = subagentBase(e, e?.agent_id)
-  const rows = base === null ? null : transcriptEntries(`${base}.jsonl`)
+  const rows = ownRows(e)
   if (rows === null) return null
   const wrote = rows.entries.some(entry => toolUsesOf(entry).some(writesCode))
   return wrote ? true : rows.skipped > 0 ? null : false
+}
+
+// A path of Git Bash, the Bash tool's shell on Windows, as the Windows path it names: /c/dir/file is C:/dir/file.
+const fromGitBash = path => path.replace(/^\/([a-z])\//i, (_, drive) => `${drive.toUpperCase()}:/`)
+// ~ and $HOME at the start of a shell path; no other variable is followed.
+const HOME_PREFIX = /^(?:~|\$HOME|\$\{HOME\})(?=[\\/])/
+
+// The files the section's own transcript shows it wrote, docs included: { paths, since }, or null when the transcript cannot be read. paths are
+// the Write, Edit, MultiEdit and NotebookEdit paths and the shell write targets that look like a file, as written there (a shell target under ~/ or
+// $HOME/ as one under home, and on Windows a Bash target as its Windows path), each once in the order first written (a coder helper's writes are in
+// the helper's own transcript); isCodeFile tells the code files among them. since is the time (ms) of the transcript's first dated row, when the
+// section started, or NaN when no row is dated.
+export function writesOf(e, platform = process.platform, home = homedir()) {
+  const rows = ownRows(e)
+  if (rows === null) return null
+  const shellPaths = ({ name, input }) => (typeof input?.command === 'string' ? shellTargets(input.command).filter(pathLike) : [])
+    .map(path => path.replace(HOME_PREFIX, () => home))
+    .map(path => (platform === 'win32' && name === 'Bash' ? fromGitBash(path) : path))
+  const pathsOf = part => (WRITE_TOOLS.has(part.name) ? [fileOf(part)] : SHELL_TOOLS.has(part.name) ? shellPaths(part) : [])
+  const paths = rows.entries.flatMap(entry => toolUsesOf(entry).flatMap(pathsOf)).filter(path => typeof path === 'string')
+  return { paths: [...new Set(paths)], since: Date.parse(rows.entries.find(entry => typeof entry?.timestamp === 'string')?.timestamp) }
 }
 
 // The refusal alone, or null.

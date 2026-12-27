@@ -172,7 +172,7 @@ test('a save that fails (the reports path is a file) prints one notice line with
 
 test('hooks.json runs the script on Stop like the other hooks', () => {
   const hooks = JSON.parse(readFileSync(HOOKS_JSON, 'utf8')).hooks
-  assert.deepEqual(hooks.Stop, [{ hooks: [{ type: 'command', command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/stop.mjs"' }] }])
+  assert.deepEqual(hooks.Stop, [{ hooks: [{ type: 'command', command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/stop.mjs"', timeout: 10 }] }])
 })
 
 // An off project whose .team/ git does not ignore: a saved summary would land in the user's tree, so nothing is written.

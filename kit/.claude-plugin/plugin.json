@@ -1,0 +1,16 @@
+{
+  "name": "kit",
+  "version": "0.0.0",
+  "description": "A review gate for plain Claude Code runs: the run's main session may stop only when a passing kit:reviewer grade of a cited packet covers every file it changed and no tracked check newly fails; otherwise the stop is blocked for one review and two fix rounds, then recorded as unverified.",
+  "author": {
+    "name": "Raouf"
+  },
+  "homepage": "https://github.com/afel6/section-team",
+  "repository": "https://github.com/afel6/section-team",
+  "license": "MIT",
+  "keywords": [
+    "code-review",
+    "stop-gate",
+    "review-receipt"
+  ]
+}

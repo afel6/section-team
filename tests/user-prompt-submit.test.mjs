@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { execFileSync, spawnSync } from 'node:child_process'
+import childProcess, { execFileSync, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { BOARD_GRACE_MS, KEEP_REQUESTS, modeSwitch, mtimeOf, promptCheck, pruneRequests, saveRequest } from '../hooks/user-prompt-submit.mjs'
 import { readBriefHash, recordBriefHash, recordMode } from '../hooks/lib/mode-record.mjs'
@@ -74,6 +74,21 @@ test('a session with no record is recorded silently', () => {
   assert.equal(modeSwitch(event(dir, 'old'), h), null)
   assert.deepEqual(promptCheck(event(project(), 'old2'), h), { notice: null, warnings: [] })
   assert.equal(recordText(h, 'old2'), '{"mode":"balanced"}')
+})
+
+// wrong implementation: a Max that git had no time to check taken as the project's mode, so a slow git tells a session that started in Balanced
+// that it is now Max; or one that never comes back to it, so the user's own Max is lost for the session
+test('a Max that git had no time to check changes nothing, and is announced at the first prompt git answers', t => {
+  const h = tempHome()
+  const dir = project('{"mode":"max"}')
+  recordMode(h, 's1', 'balanced')
+  const git = t.mock.method(childProcess, 'execFileSync', () => { throw Object.assign(new Error('git ran past its time'), { code: 'ETIMEDOUT' }) })
+  assert.deepEqual(promptCheck(event(dir), h), { notice: null, warnings: [] })
+  assert.equal(recordText(h, 's1'), '{"mode":"balanced"}')
+  assert.deepEqual(promptCheck(event(dir, 'new'), h), { notice: null, warnings: [] })
+  assert.equal(existsSync(recordPath(h, 'new')), false)
+  git.mock.mockImplementation(() => '')
+  assert.equal(modeSwitch(event(dir), h), notice('balanced', 'max'))
 })
 
 test('every prompt rewrites the record, so a quiet session is not pruned', () => {
@@ -426,7 +441,7 @@ test('hook: the prompt from the hook input is saved and pointed to', () => {
 
 test('hooks.json runs the hook on UserPromptSubmit like the other hooks', () => {
   const hooks = JSON.parse(readFileSync(HOOKS_JSON, 'utf8')).hooks
-  assert.deepEqual(hooks.UserPromptSubmit, [{ hooks: [{ type: 'command', command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/user-prompt-submit.mjs"' }] }])
+  assert.deepEqual(hooks.UserPromptSubmit, [{ hooks: [{ type: 'command', command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/user-prompt-submit.mjs"', timeout: 10 }] }])
 })
 
 // The board-load notice: a session whose Team Board never wrote its status file is told once, after the board had BOARD_GRACE_MS to write it.

@@ -13,7 +13,7 @@ body:
     id: plugin-line
     attributes:
       label: "Plugin: line"
-      description: The last line of any file in `.team/reports/` (it names the plugin version and the project's mode), if you have one.
+      description: The last line of any section REPORT in `.team/reports/` (it names the plugin version and the project's mode), if you have one.
   - type: input
     id: claude-code-version
     attributes:

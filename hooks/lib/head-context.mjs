@@ -52,18 +52,24 @@ function answersHandback(row, rows) {
 }
 
 // Whether the head's last row is one a head finishes on. Rows of other types (attachments, API request copies) come after that and say nothing.
-function hasFinished(entries) {
+export function hasFinished(entries) {
   const rows = entries.filter(entry => entry?.type === 'assistant' || entry?.type === 'user')
   const last = rows.at(-1)
   return last?.type === 'assistant' ? endsInText(last) : answersHandback(last, rows)
 }
 
-const isPathPart = part => typeof part === 'string' && PATH_PART.test(part)
+export const isPathPart = part => typeof part === 'string' && PATH_PART.test(part)
+
+// The folder of the session's subagent transcripts, or null when the event lacks a usable part.
+export function subagentsDir(e) {
+  if (typeof e?.transcript_path !== 'string' || !isPathPart(e.session_id)) return null
+  return join(dirname(e.transcript_path), e.session_id, 'subagents')
+}
 
 // A subagent's transcript path without its extension, or null when the event lacks a usable part.
 export function subagentBase(e, id) {
-  if (typeof e?.transcript_path !== 'string' || !isPathPart(e.session_id) || !isPathPart(id)) return null
-  return join(dirname(e.transcript_path), e.session_id, 'subagents', `agent-${id}`)
+  const dir = subagentsDir(e)
+  return dir === null || !isPathPart(id) ? null : join(dir, `agent-${id}`)
 }
 
 // The builder a meta file names, or null. No meta file means the target is no subagent of this session (main, a teammate); a meta file that
@@ -78,7 +84,7 @@ function builderId(metaFile) {
 }
 
 // The tail's rows, or null when the transcript cannot be read or a row in it is not JSON; the caller says so to the user.
-function tailEntries(file) {
+export function tailEntries(file) {
   try {
     return tailLines(file).map(line => JSON.parse(line))
   } catch {

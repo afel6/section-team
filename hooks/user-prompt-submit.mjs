@@ -34,11 +34,13 @@ const keptModeEnding = previous => (previous === null ? undefined : `so this ses
 
 // What this prompt does: the notice (or null), the mode to keep in the record (null keeps nothing) and a warning (or null).
 // A mode the file cannot give skips the check and keeps the mode the session runs in; a usable mode still passes on its problem
-// line (a bad autoInstallSkills). The notice is built before the record changes, so a brief part that cannot be read throws
+// line (a bad autoInstallSkills). A Max that git had no time to check (maxUnverified) may be the repository's choice, so it changes nothing
+// until a prompt where git answers. The notice is built before the record changes, so a brief part that cannot be read throws
 // with the old record still in place, and the next prompt tries again.
 function decide(previous, setting) {
   if (!setting.modeUsable) return { notice: null, keep: previous, warning: `${SKIPPED}: ${setting.problem}` }
   const warning = setting.problem
+  if (setting.maxUnverified) return { notice: null, keep: previous, warning }
   if (previous === null || previous === setting.mode) return { notice: null, keep: setting.mode, warning }
   return { notice: noticeText(previous, setting.mode), keep: setting.mode, warning }
 }

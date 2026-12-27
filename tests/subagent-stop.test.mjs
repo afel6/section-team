@@ -5,8 +5,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { saveFromEvent, finalAgentText, skipNotice, pluginVersion } from '../hooks/subagent-stop.mjs'
+import { saveFromEvent, finalAgentText, rootOf, skipNotice, pluginVersion } from '../hooks/subagent-stop.mjs'
 import { parseReport } from '../hooks/lib/report.mjs'
+import { currentJob } from '../hooks/lib/transcript.mjs'
 
 // The tests pick the project through each event's cwd or an explicit env; this also keeps spawned hooks off the session's project.
 delete process.env.CLAUDE_PROJECT_DIR
@@ -161,6 +162,22 @@ test('skill loads and system reminders mid-job are not job starts', () => {
   )), 'job 2 text')
 })
 
+// wrong implementation: every user row that holds more than tool results taken as a job start, so what the harness puts in mid-job hides the job's own
+// prompt; or every row with an origin left out, so a coordinator's message starts no job any more
+test('a task notification or a compaction summary mid-job is not a job start: the prompt and the handback before it are still found', () => {
+  const notices = {
+    'a task notification': { type: 'user', origin: { kind: 'task-notification', producer: 'session-task' }, message: { role: 'user', content: '<task-notification>\n<task-id>t1</task-id>\n</task-notification>' } },
+    'a compaction summary': { type: 'user', isCompactSummary: true, isVisibleInTranscriptOnly: true, message: { role: 'user', content: 'This session is being continued from an earlier conversation.' } },
+  }
+  for (const [what, notice] of Object.entries(notices)) {
+    const job = [user('job 1'), assistant({ type: 'text', text: 'job 1 text' }), user('job 2'), assistant({ type: 'text', text: 'reading' }), notice]
+    assert.deepEqual(currentJob(transcriptOf(...job)), { prompt: 'job 2', final: 'reading' }, what)
+    assert.deepEqual(currentJob(transcriptOf(...job, assistant({ type: 'text', text: 'graded' }))), { prompt: 'job 2', final: 'graded' }, what)
+    assert.equal(finalAgentText(transcriptOf(user('job'), assistant(handback('mine')), user([toolResult]), notice, assistant({ type: 'text', text: 'noted' }))), 'mine', what)
+    assert.equal(currentJob(transcriptOf(...job, coordinator('job 3'), notice)).prompt, 'job 3', what)
+  }
+})
+
 test('null rows and null parts are skipped without throwing', () => {
   const transcript = transcriptOf(
     { type: 'user', message: null },
@@ -274,6 +291,17 @@ test('a save that fails (the reports path is a file) prints one systemMessage li
   assert.deepEqual(Object.keys(out), ['systemMessage'])
   assert.match(out.systemMessage, /^section-team subagent-stop: the REPORT was not saved: E[A-Z]+$/)
   assert.ok(!out.systemMessage.includes(dir), 'the message leaks the path')
+})
+
+// wrong implementation: the root worked out again in the REPORT's save, so it can differ from the record's when the git time shrinks between them
+test('a project root the caller has worked out is the one the REPORT goes under; rootOf names none for other agents or no folder', () => {
+  const [project, elsewhere] = [tempDir(), tempDir()]
+  const e = { agent_type: 'section-team:backend', cwd: elsewhere, last_assistant_message: REPORT }
+  assert.equal(saveFromEvent(e, NOW, {}, undefined, project), join(project, '.team', 'reports', '2026-10-12', '143205-backend.md'))
+  assert.equal(existsSync(join(elsewhere, '.team')), false)
+  assert.equal(saveFromEvent(e, NOW, {}, undefined, null), null)
+  assert.deepEqual([rootOf({ agent_type: 'general-purpose', cwd: elsewhere }, {}), rootOf({ agent_type: 'section-team:backend' }, {}), rootOf(null, {})], [null, null, null])
+  assert.equal(rootOf(e, {}), elsewhere)
 })
 
 test('CLAUDE_PROJECT_DIR picks where the REPORT is saved, not the event cwd', () => {
