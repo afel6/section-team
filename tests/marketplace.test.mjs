@@ -49,6 +49,28 @@ test('every plugin agent uses only the frontmatter keys Claude Code reads for pl
   }
 })
 
+// The upload of a plugin takes <word> in a name or a description for an XML tag and fails.
+// wrong implementation: a placeholder such as <url> in the description of a skill, which every check on this machine lets through
+test('no name or description of a shipped plugin, skill or agent holds an angle bracket', () => {
+  const list = dir => readdirSync(fileURLToPath(new URL(`../${dir}/`, import.meta.url)))
+  const skills = ['skills', 'directory/skills'].flatMap(dir => list(dir).map(name => `${dir}/${name}/SKILL.md`))
+  const agents = ['agents', 'directory/agents', 'kit/agents'].flatMap(dir => list(dir).filter(f => f.endsWith('.md')).map(f => `${dir}/${f}`))
+  // Each value with the indented lines that continue it.
+  const ofFrontmatter = file => text(`../${file}`).split(/^---$/m)[1].match(/^(?:name|description):.*(?:\r?\n[ \t].*)*/gm)
+  const ofManifest = file => {
+    const found = []
+    JSON.parse(text(`../${file}`), (key, value) => {
+      if (key === 'name' || key === 'description') found.push(`${key}: ${value}`)
+      return value
+    })
+    return found
+  }
+  const manifests = ['.claude-plugin/plugin.json', '.claude-plugin/marketplace.json', 'directory/.claude-plugin/plugin.json', 'kit/.claude-plugin/plugin.json']
+  const values = [...[...skills, ...agents].map(file => [file, ofFrontmatter(file)]), ...manifests.map(file => [file, ofManifest(file)])]
+  for (const [file, found] of values) assert.ok(found?.length >= 2, `${file}: a name and a description`)
+  assert.deepEqual(values.flatMap(([file, found]) => found.filter(value => /[<>]/.test(value)).map(value => `${file}: ${value}`)), [])
+})
+
 test('the listing says what the plugin does, what it costs and how to turn it off, with keywords and a homepage', () => {
   const plugin = read('../.claude-plugin/plugin.json')
   const marketplace = read('../.claude-plugin/marketplace.json')

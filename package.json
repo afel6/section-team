@@ -3,10 +3,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test tests/*.test.mjs",
+    "test": "node --test tests/*.test.mjs kit/tests/*.test.mjs",
     "test:board": "claude plugin test .",
     "validate": "claude plugin validate --strict ."
   },
   "license": "MIT",
-  "version": "0.6.4"
+  "version": "0.6.5"
 }

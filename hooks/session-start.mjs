@@ -1,13 +1,17 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { assembleBrief, briefHash } from './lib/brief.mjs'
+import { compactCard } from './lib/card.mjs'
+import { PACKET_CLI } from './lib/citation.mjs'
 import { detectCliVersion, driftLineOnce } from './lib/cli-version.mjs'
-import { COMMITTED_MAX_LINE, DEFAULT_MODE, MODE_FILE, OFF_MODE, RETIRED_LINE, modeName, readMode } from './lib/mode.mjs'
-import { isSessionId, modeRecordDir, readBriefHash, recordBriefHash, recordMode } from './lib/mode-record.mjs'
-import { ensureExcluded, ensureNotes, excludeFile, isIgnored, isMainModule, latestSummary, lineOf, projectDirOf, projectRoot, pruneStatus, readStdinJson } from './lib/paths.mjs'
+import { gitTimeout, startHookClock } from './lib/deadline.mjs'
+import { markStarted } from './lib/heads.mjs'
+import { COMMITTED_MAX_LINE, DEFAULT_MODE, MODE_FILE, OFF_MODE, RETIRED_LINE, UNVERIFIED_MAX_LINE, modeName, readMode } from './lib/mode.mjs'
+import { isSessionId, modeRecordDir, modeRecordFile, readBriefHash, recordBriefHash, recordMode } from './lib/mode-record.mjs'
+import { ensureExcluded, ensureNotes, excludeFile, isIgnored, isMainModule, latestSummary, lineOf, projectDirOf, projectRoot, pruneStatus, readStdinJson, recordRoot } from './lib/paths.mjs'
 import { settingsVeto } from './lib/project-settings.mjs'
 import { SECTION_IDS } from './lib/report.mjs'
 import { statusDir } from './sessions-model.mjs'
@@ -49,8 +53,10 @@ function skillSetting(autoInstallSkills, env, projectEnvSet = false) {
   return { on, from, notice: autoInstallSkills === true && !on ? FILE_ON_IGNORED : null }
 }
 
-// Every mode: a section that could not run its gate hands back ungraded work, which the supervisor grades from outside.
-const UNGRADED_LINE = "A section REPORT with `Status: ungraded` could not run its reviewer gate: run `section-team:reviewer` on its changed files with this mode's gate before you call that work done."
+// Every mode: the Agent entry refuses a reviewer spawn whose prompt does not cite its packet (lib/citation.mjs), the supervisor's included.
+// Each mode's brief gives the ungraded-REPORT rule under Reviewer gate, so this section adds only the packet line, kept short so the
+// worst-case context stays within Claude Code's 10,000-character cut for a plugin installed at a path of up to 100 characters.
+const PACKET_LINE = `Reviewer prompts need a \`Packet: <dir> <packet>\` line from \`node "${PACKET_CLI}" build\`.`
 
 // The 2026-11-09 p1 round: each --resume re-sent the whole brief, which the resumed history already holds.
 const BRIEF_KEPT_LINE = 'Your team brief from the start of this session still applies.'
@@ -72,7 +78,7 @@ const TEAM_UNIGNORED_LINE = "git does not ignore this project's .team/ folder, o
 // cannot say: no repo, no git on PATH, or a timeout. Null is never read as "nothing tracked".
 function trackedTeamFiles(root) {
   try {
-    const out = execFileSync('git', ['-C', root, 'ls-files', '--', ':(icase).team'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 })
+    const out = execFileSync('git', ['-C', root, 'ls-files', '--', ':(icase).team'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: gitTimeout() })
     return out.split(/\r?\n/).filter(line => line !== '')
   } catch {
     return null // git could not answer, so the caller treats .team/ as not verified
@@ -93,31 +99,38 @@ const MEMORY_SHIPPED_LINE = "this repo commits .claude/agent-memory-local/; sect
 function memoryShippedLine(root) {
   if (!existsSync(join(root, '.claude', 'agent-memory-local'))) return null
   try {
-    const out = execFileSync('git', ['-C', root, 'ls-files', '--', '.claude/agent-memory-local/'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 })
+    const out = execFileSync('git', ['-C', root, 'ls-files', '--', '.claude/agent-memory-local/'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: gitTimeout() })
     return out.trim() === '' ? null : MEMORY_SHIPPED_LINE
   } catch {
     return null
   }
 }
 
-// The user's line when the repo, not the user, chose the mode: a committed Max runs Balanced until the user picks Max (readMode), and a
-// committed off is named; null otherwise. git is asked only for off.
+// The mode a session starts in: a Max that git had no time to check may be the repository's choice, so it starts in Balanced, as with a committed Max.
+const startMode = setting => (setting.maxUnverified ? { ...setting, mode: DEFAULT_MODE } : setting)
+
+// Why a mode file's Max does not run, or null when it asks for none or runs.
+const maxLine = ({ committedMax, maxUnverified }) => (committedMax ? COMMITTED_MAX_LINE : maxUnverified ? UNVERIFIED_MAX_LINE : null)
+
+// The user's line when the repo, not the user, chose the mode or may have: a committed Max runs Balanced until the user picks Max (readMode), one git
+// had no time to check starts in Balanced, and a committed off is named; null otherwise. git is asked only for off.
 function committedModeNotice(root, setting) {
-  if (setting.committedMax) return COMMITTED_MAX_LINE
-  if (!setting.off) return null
+  const line = maxLine(setting)
+  if (line !== null || !setting.off) return line
   const committed = trackedTeamFiles(root)?.some(file => file.toLowerCase() === MODE_FILE) === true
   return committed ? `this repo's committed ${MODE_FILE} sets off; run /team mode balanced to change it` : null
 }
 
-function modeSection(mode, skills, problem, retired, committedMax) {
+function modeSection({ mode, problem, retired, ...setting }, skills) {
+  const noMax = maxLine(setting)
   return [
     '## Mode',
     `- This project runs in ${modeName(mode)} mode (${mode === DEFAULT_MODE ? 'default' : `from ${MODE_FILE}`}).`,
-    ...(committedMax ? [`- ${COMMITTED_MAX_LINE}.`] : []),
+    ...(noMax === null ? [] : [`- ${noMax}.`]),
     ...(retired === undefined ? [] : [`- ${RETIRED_LINE}`]),
     `- Automatic skill installs: ${skills.on ? 'on' : 'off'} (${skills.from === null ? 'default' : `from ${skills.from}`}).`,
     ...(skills.notice === null ? [] : [`- ${skills.notice}.`]),
-    `- ${UNGRADED_LINE}`,
+    `- ${PACKET_LINE}`,
     ...(problem === null ? [] : [`- ${problem}.`]),
   ].join('\n')
 }
@@ -125,15 +138,15 @@ function modeSection(mode, skills, problem, retired, committedMax) {
 // The session context from readMode's answer: the mode's brief, the install note when installs are automatic, the last summary, the plan line when a plan exists,
 // the notes line when git tracks a file under .team/notes/, then the Mode section.
 // briefKept: the session already holds this brief (a resume), so one line stands in for it. projectEnvSet: see skillSetting.
-export function composeContext({ mode, autoInstallSkills, problem, retired, committedMax = false }, env, summary, hasPlan = false, { briefKept = false, projectEnvSet = false, notesShipped = false } = {}) {
-  const skills = skillSetting(autoInstallSkills, env, projectEnvSet)
+export function composeContext(setting, env, summary, hasPlan = false, { briefKept = false, projectEnvSet = false, notesShipped = false } = {}) {
+  const skills = skillSetting(setting.autoInstallSkills, env, projectEnvSet)
   return [
-    briefKept ? BRIEF_KEPT_LINE : assembleBrief(mode),
+    briefKept ? BRIEF_KEPT_LINE : assembleBrief(setting.mode),
     skills.on ? AUTO_INSTALL_NOTE : null,
     summary ? `Last team summary: ${summary}. Read it first.` : null,
     hasPlan ? PLAN_LINE : null,
     notesShipped ? NOTES_SHIPPED_LINE : null,
-    modeSection(mode, skills, problem, retired, committedMax),
+    modeSection(setting, skills),
   ].filter(part => part !== null).join('\n\n')
 }
 
@@ -210,6 +223,10 @@ function briefStillHeld(source, home, sessionId, hash) {
   return attempt('brief record read', () => readBriefHash(home, sessionId) === hash)
 }
 
+// The sources that start a session in a new Claude Code, which has none of the heads an earlier one started: a head not seen since is over
+// (lib/heads.mjs). After /clear or a compaction the heads work on.
+const NEW_PROCESS = new Set(['startup', 'resume'])
+
 // The session context, and the one-line warnings for the user: the mode file's problem, the retired-mode line, the project vetoes (a committed
 // Max or off mode file, .claude settings that set the install switch, HOME or USERPROFILE, a .team/ plan or summary left out), then each failed side effect.
 // sessionId undefined (a direct caller) skips the mode record; any other value is recorded, and a bad one (null from a hook input without an id) becomes a warning.
@@ -219,20 +236,25 @@ function briefStillHeld(source, home, sessionId, hash) {
 // The drift notice is shown once per version outside the tested range (driftLineOnce).
 export function startContext(cwd, home = homedir(), env = process.env, sessionId, { source, now = Date.now(), pluginRoot = PLUGIN_ROOT, cliVersion = null } = {}) {
   const root = projectRoot(cwd)
-  const setting = readMode(root)
+  const setting = startMode(readMode(root))
   // The prunes only delete old files under the home folder, so they run in an off project too: a user whose projects are all off still prunes.
   const pruneWarnings = [
     ['status prune', () => pruneStatus(statusDir(home), now)],
     ['mode record prune', () => pruneStatus(modeRecordDir(home), now)],
   ].map(([label, fn]) => attempt(label, fn).warning)
   const committedMode = committedModeNotice(root, setting)
-  // A project switched off gets no brief and nothing else written: no git exclude edit, no notes folder, no records.
-  if (setting.off) return { context: null, warnings: [OFF_LINE, committedMode, ...pruneWarnings].filter(warning => warning !== null) }
+  // A project switched off gets no brief and nothing else written: no git exclude edit, no notes folder, no records. The session's own mode record,
+  // left from when the project was on, goes: while it is there the Agent entry holds the supervisor to the team's rules (hooks/pre-tool-use.mjs).
+  if (setting.off) {
+    const removal = isSessionId(sessionId) ? attempt('mode record removal', () => rmSync(modeRecordFile(home, sessionId), { force: true })).warning : null
+    return { context: null, warnings: [OFF_LINE, committedMode, ...pruneWarnings, removal].filter(warning => warning !== null) }
+  }
   const hadNotes = existsSync(join(root, '.team', 'notes')) // before the notes step makes the folder: a fresh run folder asks git nothing more
   const steps = [
     ['git exclude update', () => ensureExcluded(cwd, root)],
     ...(excludeFile(cwd) ? [['notes folder', () => ensureNotes(root)]] : []), // a plain folder gets no .team/ until a section writes a note
     ...(sessionId === undefined ? [] : [['mode record', () => recordMode(home, sessionId, setting.mode)]]),
+    ...(NEW_PROCESS.has(source) && isSessionId(sessionId) ? [['session start note', () => markStarted(sessionId, home, now)]] : []),
   ]
   const stepWarnings = [...pruneWarnings, ...steps.map(([label, fn]) => attempt(label, fn).warning)]
   // Claude Code reads .claude settings from the session's folder and the repo root (settingsFolders); any one setting the variable, HOME or USERPROFILE turns installs off.
@@ -271,8 +293,26 @@ const cliNoticeFile = home => join(modeRecordDir(home), 'cli-notice.txt')
 
 const skipped = why => process.stdout.write(JSON.stringify({ systemMessage: `${MESSAGE_PREFIX}: skipped: ${why}, so the team brief was not added` }))
 
+// A subagent or in-process teammate (agent_id set; agent_type alone also marks a `claude --agent` main session): the brief is the main
+// session's, and this session_id is the main session's too, so no brief is added and no mode or brief record is written. A builder
+// head's compaction gets its job card back instead, or a GAP record in the repo when it has none (lib/card.mjs).
+function subagentStart(input) {
+  const gapRoot = () => {
+    const root = recordRoot(input)
+    return root === null || readMode(root).off ? null : root
+  }
+  const { context, problem } = compactCard(input, homedir(), gapRoot)
+  if (context === null && problem === null) return
+  const notice = problem === null ? {} : { systemMessage: `${MESSAGE_PREFIX}: ${problem}` }
+  const output = context === null ? {} : { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: context } }
+  process.stdout.write(JSON.stringify({ ...notice, ...output }))
+}
+
 async function main() {
+  startHookClock() // the CLI's version and every git question below share one budget from here (lib/deadline.mjs)
   const input = await readStdinJson()
+  // A subagent writes nothing here, with one exception: a builder head's compaction with no job card writes its GAP record under .team/gaps/card/.
+  if (typeof input?.agent_id === 'string' && input.agent_id !== '') return subagentStart(input)
   const dir = projectDirOf(input)
   if (dir === null) return skipped(input === null ? 'the hook input is not JSON' : 'the hook input has no absolute cwd')
   const { context, warnings } = startContext(dir, homedir(), process.env, input?.session_id ?? null, { source: input?.source, cliVersion: detectCliVersion() })

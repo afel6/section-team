@@ -145,15 +145,21 @@ function whenFileMissing(root, ending) {
 // tracks came with the repository too, so it does not count.
 export const CHOICE_FILE = '.team/mode-choice.json'
 export const COMMITTED_MAX_LINE = `this repo's committed ${MODE_FILE} asks for Max (about 10× usage), so section-team runs Balanced; run /team mode max to choose Max yourself`
+// Session start's line for a Max git had no time to check (maxUnverified): it starts in Balanced, and the prompt hook, which reads the mode again
+// on every prompt, tells of the change to Max.
+export const UNVERIFIED_MAX_LINE = `git did not say in time whether this repo committed ${MODE_FILE}, which asks for Max (about 10× usage), so this session starts in Balanced; it moves to Max at a later prompt if git shows the file is your own`
 
-// The paths among names (matched in any letter case) that git tracks under root, lower-cased; none outside git or when git cannot answer.
+// The paths among names (matched in any letter case) that git tracks under root, lower-cased; none outside git or when git cannot answer, null
+// when it ran out of time, which says nothing about them.
+// This module imports nothing (the board loads it), so a hook's git clock reaches it through globalThis, where deadline.mjs registers gitTimeout;
+// without one the call keeps deadline.mjs's GIT_CALL_CAP_MS, 5000 here.
 function trackedOf(root, names) {
   try {
     const run = process.getBuiltinModule('node:child_process').execFileSync
-    const out = run('git', ['-C', root, 'ls-files', '--', ...names.map(name => `:(icase)${name}`)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000, windowsHide: true })
+    const out = run('git', ['-C', root, 'ls-files', '--', ...names.map(name => `:(icase)${name}`)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: globalThis[Symbol.for('section-team.gitTimeout')]?.() ?? 5000, windowsHide: true })
     return out.split(/\r?\n/).filter(Boolean).map(path => path.toLowerCase())
-  } catch {
-    return [] // outside git the mode file is the user's own
+  } catch (err) {
+    return err?.code === 'ETIMEDOUT' ? null : [] // outside git the mode file is the user's own
   }
 }
 
@@ -166,9 +172,11 @@ function choseMax(root) {
   }
 }
 
-// A Max setting, or Balanced with committedMax when the repo committed that Max and the user has not chosen it. One git call.
+// A Max setting, or Balanced with committedMax when the repo committed that Max and the user has not chosen it. One git call; when it ran out of
+// time the Max stays, with maxUnverified: true. A hand-back is then judged by Max's gate, the stricter one, and session start does not take the Max.
 function userMax(root, setting) {
   const tracked = trackedOf(root, [MODE_FILE, CHOICE_FILE])
+  if (tracked === null) return { ...setting, maxUnverified: true }
   if (!tracked.includes(MODE_FILE) || (!tracked.includes(CHOICE_FILE) && choseMax(root))) return setting
   return { ...setting, mode: DEFAULT_MODE, committedMax: true }
 }

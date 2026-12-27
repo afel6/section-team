@@ -5,12 +5,20 @@ import { homedir, totalmem } from 'node:os'
 import nodePath from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ADVISOR_HELPERS, ADVISOR_IDS, BUILDER_IDS, HONEST_STATUSES, PREFIX, claimsDoneWithCode, extractReport, failsGate, needsGate, parseReport, reportHead, sectionIdFromType } from './lib/report.mjs'
-import { gradeCheck, wroteCode } from './lib/grade.mjs'
+import { gradeCheck, uncheckedReason, wroteCode } from './lib/grade.mjs'
 import { ALLOW, headContextCheck, unread } from './lib/head-context.mjs'
-import { DEFAULT_MODE, GATES, activeMode, readMode } from './lib/mode.mjs'
+import { headSlice } from './lib/head-slice.mjs'
+import { claim as claimHead, headsDir, heldFor, liveHead } from './lib/heads.mjs'
+import { cardFor, cardIdIn } from './lib/card.mjs'
+import { citationRefusal, commonDirOf } from './lib/citation.mjs'
+import { gitTimeout, startHookClock } from './lib/deadline.mjs'
+import { clearGap, errorCode, writeGap } from './lib/gaps.mjs'
+import { readPlan, unanswered } from './lib/plan-file.mjs'
+import { DEFAULT_MODE, GATES, MODE_FILE, activeMode, parseModeFile, readMode } from './lib/mode.mjs'
 import { FRESH_MS, LIMIT_VAR, MB, limitBytes, listerCommand, parseTable, sessionRoot } from './lib/memory-guard.mjs'
 import { isSessionId, modeRecordDir, readRecord } from './lib/mode-record.mjs'
-import { isMainModule, lineOf, projectDirOf, projectRoot, readStdinJson } from './lib/paths.mjs'
+import { checkoutAbove } from './lib/packet.mjs'
+import { isMainModule, lineOf, projectDirOf, projectRoot, readStdinJson, recordRoot } from './lib/paths.mjs'
 import { settingsVeto } from './lib/project-settings.mjs'
 import { pushDenyReason, pushRule } from './lib/push-guard.mjs'
 
@@ -58,7 +66,7 @@ function recordedMode(home, sessionId) {
 function projectGate(e, env, home) {
   const dir = projectDirOf(e, env)
   const setting = dir === null ? null : readMode(projectRoot(dir))
-  // A project switched off mid-session keeps the gate the session started with, as an unusable file does.
+  // A project switched off mid-session keeps the recorded mode's gate until the next session start, as an unusable file does.
   if (setting?.modeUsable && !setting.off) return GATES[setting.mode]
   return GATES[recordedMode(home, e.session_id) ?? DEFAULT_MODE]
 }
@@ -74,26 +82,90 @@ const UNREAD_HANDBACK_NOTE = unread('hand-back')
 
 // The clean-code gate, enforced where the REPORT leaves the section: a code REPORT that is ungraded, claims done under the mode's pass mark,
 // claims a grade its own transcript does not back, or claims done while the reviewer scored an item under the mode's item minimum is refused.
+// So is any done claim with a grade that cannot be checked, whatever its Changed line says (grade.mjs).
 // A hand-back that claims done with a long text above its REPORT is refused first; partial, blocked and ungraded stay the
-// honest ways out, and one with no REPORT is not checked here. Returns a verdict, or null when this is no builder hand-back with a REPORT.
+// honest ways out, and one with no REPORT is asked for it. Returns a verdict, or null when this is no builder hand-back.
 function handbackGate(id, e, env, home) {
   if (e.tool_name !== 'SubagentHandback' || !BUILDER_IDS.includes(id)) return null
   const message = e.tool_input?.message
   const block = extractReport(message)
   if (!block) return refuse(NO_REPORT_REASON)
   const report = parseReport(block)
-  if (!HONEST_STATUSES.includes(report.status) && reportHead(message).length > HANDBACK_HEAD_MAX) return refuse(LONG_HEAD_REASON)
+  if (HONEST_STATUSES.includes(report.status)) return ALLOW
+  if (reportHead(message).length > HANDBACK_HEAD_MAX) return refuse(LONG_HEAD_REASON)
   const gate = projectGate(e, env, home)
   const gradeAll = gate.gradeAll === true
   if (needsGate(report, gradeAll)) return refuse(gateReasons(gate).ungraded)
-  // A done claim with no grade whose Changed line names no code: the section's own transcript says whether it wrote some.
-  if (!HONEST_STATUSES.includes(report.status) && report.quality === null && !claimsDoneWithCode(report, gradeAll)) {
-    const wrote = wroteCode(e)
-    if (wrote === null) return UNREAD_HANDBACK_NOTE
-    if (wrote) return refuse(gateReasons(gate).ungraded)
-  }
   if (failsGate(report, gate.passOverall, gradeAll)) return refuse(gateReasons(gate).failing)
-  return claimsDoneWithCode(report, gradeAll) ? gradeCheck(e, report.quality, gate) : ALLOW
+  if (claimsDoneWithCode(report, gradeAll)) return gradeCheck(e, report.quality, gate)
+  // A done claim whose Changed line names no code: the section's own transcript says whether it wrote some.
+  const wrote = wroteCode(e)
+  if (report.quality === null) return wrote === null ? UNREAD_HANDBACK_NOTE : wrote ? refuse(gateReasons(gate).ungraded) : ALLOW
+  if (wrote && report.quality < gate.passOverall) return refuse(gateReasons(gate).failing)
+  // A grade on work that needed none is checked for its truth alone, not against the marks of the mode.
+  return gradeCheck(e, report.quality, wrote ? gate : null)
+}
+
+// The hand-back schema check: each R-n of the head's slice in the job's plan file (plan-file.mjs) is answered on a REPORT line
+// with evidence. A miss, a plan it cannot use, no slice, a slice with no R-n, or its own error writes one GAP record for the head and
+// slice (gaps.mjs). It never denies: a refused hand-back is retried 3 times, then lost. No oversize threshold is set for hand-backs, so warn_oversize stays null
+// and size_chars carries the length.
+const ID_PART = /^[A-Za-z0-9_-]{1,128}$/
+const idOrNull = value => (typeof value === 'string' && ID_PART.test(value) ? value : null)
+const GAP_NOT_SAVED = why => `section-team: the hand-back's GAP record could not be saved (${why}); the hand-back went on.`
+
+// The job card bound to the head, or null; one that cannot be read counts as none here, and the hand-back record says so.
+function boundCard(e, home) {
+  try {
+    return cardFor(home, e)
+  } catch {
+    return null
+  }
+}
+
+// What the hand-back lacks, as the GAP's own fields; reason is null when every R-n of the head's slice (head-slice.mjs) is answered.
+function schemaFinding(e, root, env, home) {
+  const message = e.tool_input?.message
+  const report = extractReport(message) ?? ''
+  const { id: slice, job, local } = headSlice(e, boundCard(e, home), report)
+  const finding = (reason, missing = null) => ({ job, slice, missing, reason, size_chars: typeof message === 'string' ? message.length : null })
+  if (slice === null) return finding('no-slice')
+  const { plan, reason } = root === null ? { plan: null, reason: 'plan-unreadable' } : readPlan(root, job, env)
+  if (plan === null) return finding(reason)
+  const row = plan.slices.find(candidate => candidate.id === local)
+  if (row === undefined) return finding('no-slice')
+  if (row.rids.length === 0) return finding('no-rids') // nothing to answer proves nothing
+  const missing = unanswered(report, row.rids)
+  return missing.length === 0 ? finding(null) : finding('no-evidence', missing)
+}
+
+// Runs on a builder's hand-back before the grade gate: writes the head's GAP about its slice, or removes it when this hand-back is
+// complete, since the last hand-back counts. Returns one line for the user when the record cannot be saved, else null; never a reason to deny.
+function handbackSchema(id, e, env, home) {
+  if (e.tool_name !== 'SubagentHandback' || !BUILDER_IDS.includes(id)) return null
+  const at = new Date().toISOString()
+  let root = null
+  let finding
+  try {
+    root = recordRoot(e, env)
+    if (root !== null && readMode(root).off) return null // like every other writer: nothing in a project that is off
+    finding = schemaFinding(e, root, env, home)
+  } catch (err) {
+    finding = { job: null, slice: null, missing: null, reason: `error:${errorCode(err)}`, size_chars: null }
+  }
+  try {
+    const agent = idOrNull(e.agent_id)
+    if (finding.reason === null) {
+      if (root !== null && agent !== null) clearGap(root, agent, finding.slice)
+      return null
+    }
+    if (root === null || agent === null) throw new Error(root === null ? 'no project folder' : 'no agent id')
+    const { agent_type } = e
+    writeGap(root, { kind: 'GAP', check: 'handback-schema', ...finding, agent_id: agent, agent_type, tool_use_id: idOrNull(e.tool_use_id), warn_oversize: null, at })
+    return null
+  } catch (err) {
+    return GAP_NOT_SAVED(lineOf(err))
+  }
 }
 
 const FOREGROUND_REASON = 'section-team: run helpers in the foreground: pass `run_in_background: false` (or leave it out), never `true`. Independent helpers launched together in one message still run in parallel. A section that ends its turn while a helper runs is made to hand back unfinished.'
@@ -132,17 +204,111 @@ function advisorRule(id, e, env) {
   return null
 }
 
+// The builder type an Agent call starts a head of, or null for a call that starts none (helpers, Explore, general-purpose, no subagent_type).
+function spawnedBuilder(e) {
+  if (e?.tool_name !== 'Agent') return null
+  const type = sectionIdFromType(e.tool_input?.subagent_type)
+  return BUILDER_IDS.includes(type) ? type : null
+}
+
+const nextJob = id => `Wait for that section's hand-back, then start a new Agent call for this job; SendMessage ${id} only to continue the job it has.`
+const SECOND_MS = 1000
+// left is what is left of the other call's reservation, ms: a start that never happened (another hook refused it, the user cancelled it) holds no longer.
+const startingReason = (type, left) => [
+  `section-team: another ${type} section is being started in this session, so a second one was not.`,
+  nextJob('its agent id (that Agent call returns it)'),
+  `If that start did not go through, try again in ${Math.max(1, Math.ceil(left / SECOND_MS))} s.`,
+].join(' ')
+const unkeptReason = (type, home, code) => [
+  `section-team: the ${type} section was not started: no reservation can be kept in ${headsDir(home)} (${code}).`,
+  'Make that folder writable (or, while it is not there, the one above it), then start the section again.',
+].join(' ')
+
+// What ask, which reads or takes a type's reservation, says; a folder it cannot use refuses the call too, by name. An error with no code is no such
+// folder's (a lock another run keeps): it goes on to the entry, which refuses the call.
+function askReservation(type, home, ask) {
+  try {
+    return ask()
+  } catch (err) {
+    if (typeof err?.code !== 'string') throw err
+    return unkeptReason(type, home, err.code)
+  }
+}
+
+// A killed head writes nothing more, so its type is free once the time it may still be silent (left, ms) is up. A helper it started may write on,
+// though, and each row that helper writes moves the time later (headState in lib/heads.mjs).
+const MINUTE_MS = 60 * 1000
+const minutesOf = left => (left <= MINUTE_MS ? '1 minute' : `${Math.ceil(left / MINUTE_MS)} minutes`)
+const ifKilled = left => `If that head was killed, a new one can start in ${minutesOf(left)}.`
+
+// One working head per builder type in a session, whoever starts it; the refusal names the working head, which the caller waits for.
+// It only reads: the reservation is taken once every other rule has allowed the call.
+function spawnRefusal(e, type, home, now) {
+  const live = liveHead(e, type, home, now)
+  if (live !== null) return `section-team: a ${type} section is already working in this session (agent id ${live.agentId}), so a second one was not started. ${nextJob(live.agentId)} ${ifKilled(live.left)}`
+  return askReservation(type, home, () => {
+    const left = heldFor(e, type, home, now)
+    return left > 0 ? startingReason(type, left) : null
+  })
+}
+
+const isSectionAgent = e => typeof e?.agent_type === 'string' && e.agent_type.startsWith(PREFIX)
+
+// The folder projectRoot (lib/paths.mjs) gives, read from the .git files instead: the Agent entry starts no process.
+function rootFromFiles(dir) {
+  const checkout = checkoutAbove(dir)
+  if (checkout === null) return dir
+  const common = commonDirOf(checkout).dir ?? checkout
+  return nodePath.basename(common) === '.git' ? nodePath.dirname(common) : checkout
+}
+
+// Whether the session runs in a project that is off: its mode file says so and the session has no mode record. Session start and each prompt write
+// one while the project is on, and session start removes it once the project is off. Whatever cannot be read here counts as on, so the rules stay.
+function runsWithout(e, env, home) {
+  try {
+    const dir = projectDirOf(e, env)
+    if (dir === null || readRecord(home, e.session_id) !== null) return false
+    return parseModeFile(readFileSync(nodePath.join(rootFromFiles(dir), MODE_FILE), 'utf8')).off === true
+  } catch {
+    return false
+  }
+}
+
 // The verdict on one call: reason (deny with it) and notice (one line for the user when a rule could not check), each null when not given.
-// home is where the session mode records live; tests pass a temp folder.
+// home is where the session mode records and head reservations live; tests pass a temp folder.
 export function check(e, env = process.env, home = homedir()) {
   // Before the agent_type test: a supervisor's call has no agent_type, and the rule words its refusal for either caller.
   if (e?.tool_name === 'SendMessage') return headContextCheck(e)
-  if (typeof e?.agent_type !== 'string' || !e.agent_type.startsWith(PREFIX)) return ALLOW
+  // In a project that is off, the supervisor works as without the plugin: no packet to cite, no limit of one head per type, no reservation.
+  if (e?.tool_name === 'Agent' && !isSectionAgent(e) && runsWithout(e, env, home)) return ALLOW
+  // A reviewer spawn cites its packet, whoever makes it: before the section rules, which pass any caller that is not a section.
+  const uncited = citationRefusal(e, env, home)
+  if (uncited !== null) return refuse(uncited)
+  // Every caller's Agent call, the supervisor's included. The one-per-type refusal comes first, so it is the one given.
+  const type = spawnedBuilder(e)
+  const now = Date.now()
+  const busy = type === null ? null : spawnRefusal(e, type, home, now)
+  if (busy !== null) return refuse(busy)
+  const verdict = sectionVerdict(e, env, home)
+  // The reservation last, so a call another rule refuses holds none. It keeps the job card the prompt names for the head it starts;
+  // the card adds no refusal of its own.
+  if (verdict.reason !== null || type === null) return verdict
+  const card = cardIdIn(e.tool_input?.prompt)
+  const taken = askReservation(type, home, () => (claimHead(e, type, home, now, card) ? null : startingReason(type, heldFor(e, type, home))))
+  return taken === null ? verdict : refuse(taken)
+}
+
+// The rules for a section-team agent's own calls; any other caller passes here.
+function sectionVerdict(e, env, home) {
+  if (!isSectionAgent(e)) return ALLOW
   const searchDenied = skillSearchRule(e, env, home)
   if (searchDenied) return refuse(searchDenied)
   const id = sectionIdFromType(e.agent_type)
   if (!id) return refuse(pushRuleFor(e.agent_type.slice(PREFIX.length), e))
-  return handbackGate(id, e, env, home) ?? refuse(advisorRule(id, e, env) ?? pushRuleFor(id, e) ?? foregroundRule(e))
+  // The schema check first, so a hand-back the grade gate refuses still has its GAP; it adds at most a notice.
+  const schemaNotice = handbackSchema(id, e, env, home)
+  const verdict = handbackGate(id, e, env, home) ?? refuse(advisorRule(id, e, env) ?? pushRuleFor(id, e) ?? foregroundRule(e))
+  return schemaNotice === null ? verdict : { ...verdict, notice: [verdict.notice, schemaNotice].filter(Boolean).join(' ') }
 }
 
 // Builders and the helpers that write code or run commands (coder, reviewer) never push, publish or destroy history: a best-effort text match.
@@ -307,7 +473,7 @@ export function ensureGuard(e, env, deps) {
 
 function listOnce(platform) {
   const { file, args, env } = listerCommand(platform)
-  const out = execFileSync(file, args, { input: '\n', encoding: 'utf8', timeout: LIST_TIMEOUT_MS, windowsHide: true, env: { ...process.env, ...env }, maxBuffer: LIST_BUFFER, stdio: ['pipe', 'pipe', 'ignore'] })
+  const out = execFileSync(file, args, { input: '\n', encoding: 'utf8', timeout: gitTimeout(LIST_TIMEOUT_MS), windowsHide: true, env: { ...process.env, ...env }, maxBuffer: LIST_BUFFER, stdio: ['pipe', 'pipe', 'ignore'] })
   return parseTable(platform, out)
 }
 
@@ -352,31 +518,58 @@ const messageOf = (notes, ruleNotice) => [notes.length > 0 ? `${MESSAGE_PREFIX}:
 
 const denial = reason => ({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } })
 
-// An advisor's write is the one call that fails closed: the rule that would refuse it is the one that broke. Only agent_type and
-// tool_name are read here, so a broken tool_input cannot break this check too.
+// An advisor's write fails closed: the rule that would refuse it is the one that broke. Only agent_type and tool_name are read here,
+// so a broken tool_input cannot break this check too.
 const isAdvisorWrite = e => ADVISOR_IDS.includes(sectionIdFromType(e.agent_type)) && WRITE_TOOLS.has(e.tool_name)
 
+// The grade of a builder's hand-back that claims done, or null: no such hand-back, no grade, or a call that cannot be read.
+function claimedGrade(e) {
+  try {
+    if (e.tool_name !== 'SubagentHandback' || !BUILDER_IDS.includes(sectionIdFromType(e.agent_type))) return null
+    const report = parseReport(extractReport(e.tool_input?.message))
+    return HONEST_STATUSES.includes(report.status) ? null : report.quality
+  } catch {
+    return null
+  }
+}
+
+// A grade that nothing checked does not pass either, so a done hand-back with one is refused as when its transcript cannot back it.
 function onRuleError(e, err) {
   if (isAdvisorWrite(e)) return process.stdout.write(JSON.stringify(denial(`section-team: the advisor check failed (${lineOf(err)}), so this write was refused.`)))
+  const quality = claimedGrade(e)
+  if (quality !== null) return deny(uncheckedReason(quality, `the grade check failed (${lineOf(err)})`))
   return notice(`no rule was checked: ${lineOf(err)}`)
 }
 
-// A hook that cannot check says so in one line and denies nothing, except an advisor's write.
-async function main() {
+// hooks.json's Agent entry passes this: that entry fails closed (onFailure block, a 5 s limit).
+const FAIL_CLOSED_FLAG = '--fail-closed'
+const deny = reason => process.stdout.write(JSON.stringify(denial(reason)))
+const agentRefusal = why => `section-team: ${why}, so this Agent call was refused. Try it again; if it keeps failing, tell the user.`
+const checkFailed = err => agentRefusal(`the Agent check failed (${lineOf(err)})`)
+
+// A hook that cannot check says so in one line and denies nothing, except an advisor's write and a done hand-back with a grade (onRuleError).
+// On the Agent entry (failClosed) bad input or a check that breaks refuses the call instead, and the memory guard and scratch folder are
+// skipped: they add work inside its 5 s limit and neither applies to an Agent call.
+async function main(failClosed) {
+  startHookClock() // the memory guard's checks and the git work of a hand-back share one budget from here (lib/deadline.mjs)
   const e = await readStdinJson()
-  if (typeof e !== 'object' || e === null || Array.isArray(e)) return notice('the hook input is not a JSON object, so no rule was checked')
+  if (typeof e !== 'object' || e === null || Array.isArray(e)) {
+    return failClosed ? deny(agentRefusal('the hook input is not a JSON object')) : notice('the hook input is not a JSON object, so no rule was checked')
+  }
   try {
-    const notes = [guardNotice(e), ensureScratch(e)].filter(Boolean)
+    const notes = failClosed ? [] : [guardNotice(e), ensureScratch(e)].filter(Boolean)
     const { reason, notice: ruleNotice } = check(e)
     const message = messageOf(notes, ruleNotice)
     const out = { ...(message ? { systemMessage: message } : {}), ...(reason ? denial(reason) : {}) }
     if (message || reason) process.stdout.write(JSON.stringify(out))
   } catch (err) {
-    onRuleError(e, err)
+    if (failClosed) deny(checkFailed(err))
+    else onRuleError(e, err)
   }
 }
 
 if (isMainModule(import.meta.url)) {
+  const failClosed = process.argv.slice(2).includes(FAIL_CLOSED_FLAG)
   // Reaches here only when reading the input fails, or an agent_type or tool_name that cannot be read breaks the advisor test: no event to judge.
-  main().catch(err => notice(`no rule was checked: ${lineOf(err)}`))
+  main(failClosed).catch(err => (failClosed ? deny(checkFailed(err)) : notice(`no rule was checked: ${lineOf(err)}`)))
 }

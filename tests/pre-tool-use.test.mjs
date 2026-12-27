@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { check, decide, ensureGuard, ensureScratch, gateReasons, isInMemory } from '../hooks/pre-tool-use.mjs'
 import { GATES, MODES } from '../hooks/lib/mode.mjs'
 import { recordMode } from '../hooks/lib/mode-record.mjs'
+import { decisionOf } from './decision.mjs'
 
 // The tests pick the project through each event's cwd or an explicit env; this also keeps spawned hooks off the session's project.
 delete process.env.CLAUDE_PROJECT_DIR
@@ -129,6 +130,30 @@ const UNGRADED_WAY_OUT = 'If the gate truly cannot run, hand back with `Status: 
 const PARTIAL_ENDING = 'If it still fails, hand back with `Status: partial` and the grade; start the Quality line with the final grade.'
 const NOT_OBJECT = { systemMessage: 'section-team pre-tool-use: the hook input is not a JSON object, so no rule was checked' }
 
+// The section's own transcript: a grade in a REPORT passes only on what a reviewer said there.
+const reviewerInput = { subagent_type: 'section-team:reviewer', prompt: 'grade it' }
+const reviewerCall = { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'toolu_r', name: 'Agent', input: reviewerInput }] } }
+const readCall = { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'toolu_x', name: 'Read', input: { file_path: 'a.mjs' } }] } }
+const resultOf = text => ({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'toolu_r', content: [{ type: 'text', text }] }] } })
+const gradeSaid = n => `  ## GRADE\n  Overall: ${n}/10\n  Verdict: pass\n`
+const REVIEW_FORMS = {
+  tool_result: n => [reviewerCall, resultOf(`${gradeSaid(n)}agentId: ar1 (use SendMessage)`)],
+  attachment: n => [reviewerCall, resultOf('The report was delivered as a message.\nagentId: ar1 (use SendMessage)'),
+    { type: 'attachment', attachment: { type: 'queued_command', prompt: `<agent-message from="ar1">\n${gradeSaid(n)}</agent-message>` } }],
+}
+// e with a transcript of these rows; a string is written as it stands.
+const withTranscript = (e, entries) => {
+  const dir = tempDir()
+  const session_id = e.session_id ?? 'sid-1'
+  const subagents = join(dir, session_id, 'subagents')
+  mkdirSync(subagents, { recursive: true })
+  writeFileSync(join(subagents, 'agent-s1.jsonl'), `${entries.map(entry => (typeof entry === 'string' ? entry : JSON.stringify(entry))).join('\n')}\n`)
+  return { ...e, agent_id: 's1', session_id, transcript_path: join(dir, `${session_id}.jsonl`) }
+}
+const reviewed = (e, n) => withTranscript(e, REVIEW_FORMS.tool_result(n))
+const gradedHandback = (entries, report, agent_type = 'section-team:backend') =>
+  withTranscript({ ...handbackIn(projectWith(null), report), agent_type }, entries)
+
 const write = (file_path, extra) => ({ ...ev('section-team:ai-engineer', 'Write', { file_path }), ...extra })
 const memoryIn = (base, id = 'section-team-ai-engineer') => join(base, '.claude', 'agent-memory-local', id, 'x.md')
 
@@ -225,7 +250,7 @@ test('a builder cannot hand back a failing grade as done', () => {
 })
 
 test('the handback gate lets graded, partial, blocked, docs-only, advisor and report-less handbacks through', () => {
-  assert.equal(decide(handback('section-team:backend', REPORT_WITH('done', 'src/api.mjs', '8.5/10 (reviewer, 1 fix rounds)'))), null)
+  assert.equal(decide(reviewed(handback('section-team:backend', REPORT_WITH('done', 'src/api.mjs', '8.5/10 (reviewer, 1 fix rounds)')), 8.5)), null)
   assert.equal(decide(handback('section-team:backend', REPORT_WITH('partial', 'src/api.mjs', 'not graded: reviewer unavailable'))), null)
   assert.equal(decide(handback('section-team:backend', REPORT_WITH('blocked', 'src/api.mjs', null))), null)
   assert.equal(decide(handback('section-team:backend', REPORT_WITH('ungraded — no Agent tool', 'src/api.mjs', null))), null)
@@ -248,9 +273,9 @@ test('a builder hand-back that claims done with more than 1200 characters above 
   for (const status of ['partial', 'blocked', 'ungraded']) {
     assert.equal(decide(withHead('section-team:backend', 'x'.repeat(5000), REPORT_WITH(status, 'src/api.mjs', null))), null, status)
   }
-  assert.equal(decide(withHead('section-team:testing', 'x'.repeat(1200), GRADED)), null)
+  assert.equal(decide(reviewed(withHead('section-team:testing', 'x'.repeat(1200), GRADED), 8.5)), null)
   // Measured on LF text, trimmed: CRLF line ends and blank space around the head do not count.
-  assert.equal(decide(withHead('section-team:testing', `\r\n  ${'x'.repeat(600)}\r\n${'y'.repeat(599)}  \r\n`, GRADED)), null)
+  assert.equal(decide(reviewed(withHead('section-team:testing', `\r\n  ${'x'.repeat(600)}\r\n${'y'.repeat(599)}  \r\n`, GRADED), 8.5)), null)
   assert.equal(decide(withHead('section-team:ai-engineer', 'x'.repeat(5000), REPORT_WITH('done', 'none', 'n/a (no code)'))), null)
   assert.equal(decide(ev('section-team:ai-engineer', 'SubagentHandback', { message: 'x'.repeat(5000) })), null)
 })
@@ -282,9 +307,9 @@ test('in a Max project a done 8/10 handback is refused with 9/10 and 2 fix round
   const reason = decide(handbackIn(max, DONE_AT('8/10 (reviewer, 1 fix round)')), {})
   assert.match(reason, /under the pass mark \(9\/10\)/)
   assert.ok(reason.includes('at most 2 fix rounds'), reason)
-  assert.equal(decide(handbackIn(max, DONE_AT('9/10 (reviewer, 1 fix round)')), {}), null)
-  assert.equal(decide(handbackIn(projectWith('{"mode":"balanced"}'), DONE_AT('8/10 (reviewer, 1 fix round)')), {}), null)
-  assert.equal(decide(handbackIn(projectWith(null), DONE_AT('8/10 (reviewer, 1 fix round)')), {}), null)
+  assert.equal(decide(reviewed(handbackIn(max, DONE_AT('9/10 (reviewer, 1 fix round)')), 9), {}), null)
+  assert.equal(decide(reviewed(handbackIn(projectWith('{"mode":"balanced"}'), DONE_AT('8/10 (reviewer, 1 fix round)')), 8), {}), null)
+  assert.equal(decide(reviewed(handbackIn(projectWith(null), DONE_AT('8/10 (reviewer, 1 fix round)')), 8), {}), null)
 })
 
 test('CLAUDE_PROJECT_DIR picks the project; no project dir means Balanced', () => {
@@ -293,7 +318,7 @@ test('CLAUDE_PROJECT_DIR picks the project; no project dir means Balanced', () =
   const viaEnv = decide(handbackIn(balanced, DONE_AT('8/10 (reviewer)')), { CLAUDE_PROJECT_DIR: max })
   assert.ok(viaEnv.includes('(9/10)'), viaEnv)
   const nowhere = quality => ({ ...handback('section-team:backend', DONE_AT(quality)), cwd: undefined })
-  assert.equal(decide(nowhere('8/10 (reviewer)'), {}), null)
+  assert.equal(decide(reviewed(nowhere('8/10 (reviewer)'), 8), {}), null)
   const failing = decide(nowhere('7/10 (reviewer)'), {})
   assert.ok(failing.includes('(8/10)'), failing)
   assert.ok(failing.includes('at most 2 fix rounds'), failing)
@@ -336,7 +361,7 @@ test('a bad mode file gives Balanced thresholds without throwing', () => {
   writeFileSync(join(teamIsFile, '.team'), 'not a folder')
   const gateIn = (dir, quality) => {
     let reason
-    assert.doesNotThrow(() => { reason = decide(handbackIn(dir, DONE_AT(quality)), {}) })
+    assert.doesNotThrow(() => { reason = decide(reviewed(handbackIn(dir, DONE_AT(quality)), 8), {}) })
     return reason
   }
   for (const dir of ['{not json', '{"mode":"turbo"}', '[1]', ''].map(text => projectWith(text)).concat(teamIsFile)) {
@@ -357,13 +382,11 @@ test('a hook input that is not a JSON object gives one systemMessage line and de
   }
 })
 
-test('a rule that throws gives one systemMessage line and denies nothing, except an advisor write, which is refused', () => {
+test('a rule that throws gives one systemMessage line and denies nothing, except an advisor write and any call on the Agent entry, which are refused', () => {
   // Reading tool_input throws inside the rules (a getter planted by --import); any rule that throws would do.
   const PLANT = "data:text/javascript,Object.defineProperty(Object.prototype,'tool_input',{get(){throw Object.assign(new Error('planted'),{code:'EPLANTED'})}})"
-  const planted = input => spawnSync(process.execPath, ['--import', PLANT, SCRIPT], { input: JSON.stringify(input), encoding: 'utf8', env: hookEnv(tempDir()) })
+  const planted = (input, args = []) => spawnSync(process.execPath, ['--import', PLANT, SCRIPT, ...args], { input: JSON.stringify(input), encoding: 'utf8', env: hookEnv(tempDir()) })
   const failOpen = [
-    { agent_type: 'section-team:ai-engineer', tool_name: 'Agent', cwd: 'x' },
-    { agent_type: 'section-team:plan-advisor', tool_name: 'Agent', cwd: 'x' },
     { tool_name: 'SendMessage', cwd: 'x' },
     { agent_type: 'section-team:ai-engineer', tool_name: 'SendMessage', cwd: 'x' },
   ]
@@ -372,6 +395,19 @@ test('a rule that throws gives one systemMessage line and denies nothing, except
     assert.equal(run.status, 0, JSON.stringify(input))
     assert.equal(run.stderr, '')
     assert.deepEqual(JSON.parse(run.stdout), { systemMessage: 'section-team pre-tool-use: no rule was checked: EPLANTED' }, JSON.stringify(input))
+  }
+  // The Agent entry (hooks.json passes --fail-closed) fails closed: the same throw refuses the call, the supervisor's included.
+  const agentCalls = [
+    { agent_type: 'section-team:ai-engineer', tool_name: 'Agent', cwd: 'x' },
+    { agent_type: 'section-team:plan-advisor', tool_name: 'Agent', cwd: 'x' },
+    { tool_name: 'Agent', cwd: 'x' },
+  ]
+  for (const input of agentCalls) {
+    const run = planted(input, ['--fail-closed'])
+    assert.equal(run.status, 0, JSON.stringify(input))
+    assert.equal(run.stderr, '')
+    assert.equal(decisionOf(run), 'deny', JSON.stringify(input))
+    assert.match(JSON.parse(run.stdout).hookSpecificOutput.permissionDecisionReason, /EPLANTED/)
   }
   for (const id of ['ai-engineer', 'data-scientist', 'plan-advisor']) {
     for (const tool of ['Write', 'Edit', 'MultiEdit']) {
@@ -413,7 +449,7 @@ const brokenProjects = () => {
 }
 const gateWith = (dir, report, home, sessionId = 's1') => {
   let reason
-  assert.doesNotThrow(() => { reason = decide(sessionEvent(handbackIn(dir, report), sessionId), {}, home) })
+  assert.doesNotThrow(() => { reason = decide(reviewed(sessionEvent(handbackIn(dir, report), sessionId), 9), {}, home) })
   return reason
 }
 const writeRecordText = (home, text) => {
@@ -468,7 +504,9 @@ test('a bad or missing session id gives Balanced without throwing, even with a r
   }
   for (const id of ['../x', undefined, null, 42]) {
     for (const dir of brokenProjects()) {
-      assert.equal(gateFor(dir, DONE_AT('8/10 (reviewer)'), id), null, String(id))
+      // Under no pass mark, so the gate is Balanced; but no such session has a transcript to check the grade in.
+      const unread = /^section-team: your REPORT says 8\/10, but your transcript is missing or cannot be read/
+      assert.match(gateFor(dir, DONE_AT('8/10 (reviewer)'), id), unread, String(id))
       const failing = gateFor(dir, DONE_AT('7/10 (reviewer)'), id)
       assert.ok(has(failing, '(8/10)'), `${String(id)}: ${failing}`)
     }
@@ -498,7 +536,7 @@ test('with no project dir at all the session record decides, else Balanced', () 
   const nowhere = quality => sessionEvent({ ...handback('section-team:backend', DONE_AT(quality)), cwd: undefined })
   const refused = decide(nowhere('8/10 (reviewer)'), {}, homeWith('max'))
   assert.ok(has(refused, '(9/10)'), refused)
-  assert.equal(decide(nowhere('8/10 (reviewer)'), {}, tempDir()), null)
+  assert.equal(decide(reviewed(nowhere('8/10 (reviewer)'), 8), {}, tempDir()), null)
 })
 
 test('the spawned hook gates on the session record when the project mode file is unusable', () => {
@@ -529,10 +567,31 @@ const sendMessageTo = (agentType, jsonl) => {
   return { tool_name: 'SendMessage', tool_input: { to: 'a1', message: 'next job' }, session_id: 'sid-1', transcript_path: join(dir, 'sid-1.jsonl') }
 }
 
-test('hooks.json runs the guard on SendMessage and keeps the tools it already matched', () => {
-  const [entry] = JSON.parse(readFileSync(fileURLToPath(new URL('../hooks/hooks.json', import.meta.url)), 'utf8')).hooks.PreToolUse
-  const matcher = new RegExp(`^(${entry.matcher})$`)
-  for (const tool of ['SendMessage', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash', 'PowerShell', 'Agent', 'SubagentHandback', 'WebFetch', 'Skill']) assert.match(tool, matcher)
+const hooksJson = () => JSON.parse(readFileSync(fileURLToPath(new URL('../hooks/hooks.json', import.meta.url)), 'utf8')).hooks
+const matchesTool = (entry, tool) => new RegExp(`^(${entry.matcher})$`).test(tool)
+
+// Matching hooks of one event run in parallel, so a tool two entries match would run the guard twice.
+test('hooks.json runs the guard on SendMessage and keeps the tools it already matched, each through exactly one PreToolUse entry', () => {
+  const entries = hooksJson().PreToolUse
+  for (const tool of ['SendMessage', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash', 'PowerShell', 'Agent', 'SubagentHandback', 'WebFetch', 'Skill']) {
+    assert.equal(entries.filter(entry => matchesTool(entry, tool)).length, 1, tool)
+  }
+})
+
+// A PreToolUse hook that times out lets the call through unless its entry sets onFailure block; exec form keeps it closed without Git Bash.
+test('the Agent entry fails closed: its own exec-form entry with --fail-closed, a 5 s limit and onFailure block, and no other entry matches Agent', () => {
+  assert.deepEqual(hooksJson().PreToolUse.filter(entry => matchesTool(entry, 'Agent')), [{
+    matcher: 'Agent',
+    hooks: [{ type: 'command', command: 'node', args: ['${CLAUDE_PLUGIN_ROOT}/hooks/pre-tool-use.mjs', '--fail-closed'], timeout: 5, onFailure: 'block' }],
+  }])
+})
+
+test('every hook entry has a time limit: 5 s on the Agent entry, 10 s on every other', () => {
+  for (const [event, entries] of Object.entries(hooksJson())) {
+    for (const entry of entries) {
+      for (const hook of entry.hooks) assert.equal(hook.timeout, event === 'PreToolUse' && entry.matcher === 'Agent' ? 5 : 10, `${event} ${entry.matcher ?? ''}`)
+    }
+  }
 })
 
 test('a SendMessage to a finished oversized builder head is refused, in the words each caller needs', () => {
@@ -560,22 +619,6 @@ test('a SendMessage to a reviewer, or to a head under the limit, is allowed', ()
 })
 
 // The grade check: a section's REPORT against the reviewer's answer in its own transcript.
-const reviewerCall = { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'toolu_r', name: 'Agent', input: { subagent_type: 'section-team:reviewer', prompt: 'grade it' } }] } }
-const readCall = { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'toolu_x', name: 'Read', input: { file_path: 'a.mjs' } }] } }
-const resultOf = text => ({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'toolu_r', content: [{ type: 'text', text }] }] } })
-const gradeSaid = n => `  ## GRADE\n  Overall: ${n}/10\n  Verdict: pass\n`
-const REVIEW_FORMS = {
-  tool_result: n => [reviewerCall, resultOf(`${gradeSaid(n)}agentId: ar1 (use SendMessage)`)],
-  attachment: n => [reviewerCall, resultOf('The report was delivered as a message.\nagentId: ar1 (use SendMessage)'), { type: 'attachment', attachment: { type: 'queued_command', prompt: `<agent-message from="ar1">\n${gradeSaid(n)}</agent-message>` } }],
-}
-const gradedHandback = (entries, report, agent_type = 'section-team:backend') => {
-  const dir = tempDir()
-  const subagents = join(dir, 'sid-1', 'subagents')
-  mkdirSync(subagents, { recursive: true })
-  writeFileSync(join(subagents, 'agent-s1.jsonl'), `${entries.map(entry => JSON.stringify(entry)).join('\n')}\n`)
-  return { ...handbackIn(projectWith(null), report), agent_type, agent_id: 's1', session_id: 'sid-1', transcript_path: join(dir, 'sid-1.jsonl') }
-}
-
 for (const [form, said] of Object.entries(REVIEW_FORMS)) {
   test(`the handback gate checks the REPORT's grade against a reviewer answer in a ${form}`, () => {
     assert.equal(decide(gradedHandback(said(9), DONE_AT('9/10 (reviewer, 0 fix rounds)')), {}, tempDir()), null)
@@ -593,28 +636,126 @@ test('the existing gate checks come first, so a low or missing grade keeps its o
   assert.match(decide(gradedHandback([readCall], UNGRADED_DONE), {}, tempDir()), /no reviewer grade/)
 })
 
-test('partial, blocked, ungraded, docs-only and advisor handbacks are not checked against the transcript', () => {
+test('partial, blocked, ungraded and advisor handbacks are not checked against the transcript', () => {
   const lying = '9/10 (reviewer, 0 fix rounds)'
   for (const entries of [[readCall], REVIEW_FORMS.tool_result(5), REVIEW_FORMS.attachment(5)]) {
     for (const status of ['partial', 'blocked', 'ungraded — no Agent tool']) assert.equal(decide(gradedHandback(entries, REPORT_WITH(status, 'src/api.mjs', lying)), {}, tempDir()), null, status)
-    assert.equal(decide(gradedHandback(entries, REPORT_WITH('done', 'README.md', lying)), {}, tempDir()), null, 'docs only')
     assert.equal(decide(gradedHandback(entries, DONE_AT(lying), 'section-team:ai-engineer'), {}, tempDir()), null, 'advisor')
   }
 })
 
-test('a graded handback whose transcript cannot be found allows', () => {
-  const e = gradedHandback([readCall], DONE_AT('9/10 (reviewer)'))
-  assert.equal(decide({ ...e, agent_id: undefined }, {}, tempDir()), null)
-  assert.equal(decide({ ...e, agent_id: 'nobody' }, {}, tempDir()), null)
+// wrong implementation: the check skipped when the Changed line names no code, so a made-up grade on docs, or on "none", goes on record as a review
+test('a grade is checked whatever the Changed line says: docs only, no file, or words that name none', () => {
+  for (const changed of ['README.md', 'none', 'n/a (no code)', 'the cart endpoint']) {
+    const report = REPORT_WITH('done', changed, '9/10 (reviewer, 0 fix rounds)')
+    assert.match(decide(gradedHandback([readCall], report), {}, tempDir()), /no reviewer call is in your transcript/, changed)
+    assert.match(decide(gradedHandback(REVIEW_FORMS.tool_result(5), report), {}, tempDir()), /the reviewer said 5\/10/, changed)
+    assert.equal(decide(gradedHandback(REVIEW_FORMS.tool_result(9), report), {}, tempDir()), null, `${changed}, graded for real`)
+  }
 })
 
-test('a transcript the hook cannot read allows the call and tells the user, in the spawned hook and in check', () => {
-  const handback = gradedHandback([readCall], DONE_AT('9/10 (reviewer)'))
-  const unreadHandback = { ...handback, agent_id: 'nobody' }
-  assert.deepEqual(check(unreadHandback, {}, tempDir()), { reason: null, notice: "section-team: could not read the section's transcript; this hand-back was not checked." })
-  const ran = spawnHook(JSON.stringify(unreadHandback))
+// wrong implementation: what cannot be checked let through with a notice, so a made-up 9/10 passes wherever the transcript cannot back it
+test('a made-up 9/10 is refused wherever it cannot be checked, and the honest statuses go through there', () => {
+  const failedCall = { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'toolu_r', is_error: true, content: 'refused' }] } }
+  const cases = {
+    'no transcript': [null, /your transcript is missing or cannot be read/],
+    'no tool call': [[{ type: 'assistant', message: { content: 'hello' } }], /your transcript holds no tool call/],
+    'a damaged row': [[readCall, '{"type":"assist'], /some rows of your transcript cannot be read/],
+    'only failed reviewer calls': [[reviewerCall, failedCall], /every reviewer call in your transcript ended in an error/],
+    'an answer with no grade': [[reviewerCall, resultOf('I could not open the packet.')],
+      /has no `Overall: <n>\/10` line, so the grade cannot be checked\. Run section-team:reviewer again/],
+  }
+  for (const [name, [entries, why]] of Object.entries(cases)) {
+    const handedBack = (status, quality = '9/10 (reviewer, 0 fix rounds)', changed = 'src/api.mjs') => {
+      const e = gradedHandback(entries ?? [readCall], REPORT_WITH(status, changed, quality))
+      return check(entries === null ? { ...e, agent_id: 'nobody' } : e, {}, tempDir())
+    }
+    for (const changed of ['src/api.mjs', 'README.md', 'none']) {
+      const refused = handedBack('done', undefined, changed)
+      const label = `${name}, changed ${changed}`
+      assert.match(refused.reason ?? '', why, label)
+      assert.match(refused.reason, /^section-team: your REPORT says 9\/10, but .*hand back with `Status: ungraded` and say why/, label)
+      assert.equal(refused.notice, null, label)
+    }
+    for (const status of ['ungraded', 'partial', 'blocked']) {
+      assert.equal(handedBack(status).reason, null, `${name}, ${status}`)
+      assert.equal(handedBack(status, null).reason, null, `${name}, ${status} with no grade`)
+    }
+  }
+})
+
+// wrong implementation: the last heading that starts with "Report" read whatever stands under it, so a heading for notes hides the grade above it
+const WITH_NOTES = `${DONE_AT('9/10 (reviewer, 0 fix rounds)')}\n## Report notes\nThe cart endpoint is in place.\n`
+for (const [name, agent, why] of [
+  ['is missing', { agent_id: 'nobody' }, /your transcript is missing or cannot be read/],
+  ['shows only a Read', {}, /no reviewer call is in your transcript/],
+]) {
+  test(`a heading for notes below the REPORT does not hide its made-up grade when the transcript ${name}`, () => {
+    const verdict = check({ ...gradedHandback([readCall], WITH_NOTES), ...agent }, {}, tempDir())
+    assert.match(verdict?.reason ?? `allowed: ${JSON.stringify(verdict)}`, why)
+    assert.equal(verdict.notice, null)
+  })
+}
+
+test('a heading for notes below the REPORT costs an honest hand-back nothing', () => {
+  assert.equal(decide(gradedHandback(REVIEW_FORMS.tool_result(9), WITH_NOTES), {}, tempDir()), null)
+  assert.equal(decide(gradedHandback([readCall], WITH_NOTES.replace('Status: done', 'Status: partial')), {}, tempDir()), null)
+})
+
+// wrong implementation: a pattern whose time grows with the square of a run, so one long line outlasts the hook's 10 s limit and the hand-back goes through
+test('a made-up 9/10 with a line of 200,000 spaces, and hidden code behind 200,000 quotes in a command, are refused by the spawned hook', () => {
+  const LONG = 200_000
+  const HANG_MS = 30_000 // far above the usual time and far under the minutes such a pattern takes
+  const spaces = `${DONE_AT('9/10 (reviewer, 0 fix rounds)')}The cart${' '.repeat(LONG)}endpoint\n`
+  const quotes = shellCall(`echo x${'"'.repeat(LONG)}x > src/api.mjs`)
+  for (const [name, e, why] of [
+    ['spaces in the REPORT', gradedHandback([readCall], spaces), /no reviewer call is in your transcript/],
+    ['quotes in a command', gradedHandback([quotes], NO_CODE_NAMED), /lists changed code but no reviewer grade/],
+  ]) {
+    const run = spawnSync(process.execPath, [SCRIPT], { input: JSON.stringify(e), encoding: 'utf8', env: hookEnv(tempDir()), timeout: HANG_MS })
+    assert.equal(run.signal, null, `${name}: stopped after ${HANG_MS} ms with no answer`)
+    assert.equal(decisionOf(run), 'deny', name)
+    assert.match(JSON.parse(run.stdout).hookSpecificOutput.permissionDecisionReason, why, name)
+  }
+})
+
+test('an error of the hook itself refuses a done hand-back with a grade, and lets the honest ones through with its one line', () => {
+  // Reading agent_id throws (a getter planted by --import), as any fault of the grade check would.
+  const PLANT = "data:text/javascript,Object.defineProperty(Object.prototype,'agent_id',{get(){throw Object.assign(new Error('planted'),{code:'EPLANTED'})}})"
+  const handedBack = (status, quality, changed = 'src/api.mjs') => {
+    const input = JSON.stringify(handbackIn(projectWith(null), REPORT_WITH(status, changed, quality)))
+    const run = spawnSync(process.execPath, ['--import', PLANT, SCRIPT], { input, encoding: 'utf8', env: hookEnv(tempDir()) })
+    assert.equal(run.status, 0)
+    assert.equal(run.stderr, '')
+    return run
+  }
+  for (const changed of ['src/api.mjs', 'none']) {
+    const refused = handedBack('done', '9/10 (reviewer, 0 fix rounds)', changed)
+    assert.equal(decisionOf(refused), 'deny', changed)
+    const reason = JSON.parse(refused.stdout).hookSpecificOutput.permissionDecisionReason
+    assert.match(reason, /^section-team: your REPORT says 9\/10, but the grade check failed \(EPLANTED\), so the grade cannot be checked\./, changed)
+    assert.match(reason, /Try the hand-back once more\..*`Status: ungraded`/, changed)
+  }
+  // The honest ones never reach the grade check: the one line is the GAP record's, which needs the agent id too.
+  const wentOn = { systemMessage: "section-team: the hand-back's GAP record could not be saved (EPLANTED); the hand-back went on." }
+  for (const status of ['ungraded', 'partial', 'blocked']) {
+    assert.deepEqual(JSON.parse(handedBack(status, '9/10 (reviewer, 0 fix rounds)').stdout), wentOn, status)
+  }
+  const noGrade = handedBack('done', 'n/a (no code)', 'none')
+  assert.deepEqual(JSON.parse(noGrade.stdout), { systemMessage: 'section-team pre-tool-use: no rule was checked: EPLANTED' }, 'no grade claimed')
+})
+
+test('a transcript the hook cannot read refuses a grade, and lets a REPORT with no code and no grade through with one line, in the spawned hook too', () => {
+  const unreadHandback = report => ({ ...gradedHandback([readCall], report), agent_id: 'nobody' })
+  const graded = spawnHook(JSON.stringify(unreadHandback(DONE_AT('9/10 (reviewer)'))))
+  assert.equal(graded.status, 0)
+  assert.equal(decisionOf(graded), 'deny')
+  const noCode = unreadHandback(REPORT_WITH('done', 'none', 'n/a (no code)'))
+  const notice = "section-team: could not read the section's transcript; this hand-back was not checked."
+  assert.deepEqual(check(noCode, {}, tempDir()), { reason: null, notice })
+  const ran = spawnHook(JSON.stringify(noCode))
   assert.equal(ran.status, 0)
-  assert.deepEqual(JSON.parse(ran.stdout), { systemMessage: "section-team: could not read the section's transcript; this hand-back was not checked." })
+  assert.deepEqual(JSON.parse(ran.stdout), { systemMessage: notice })
   const unreadMessage = sendMessageTo('section-team:backend', '{not json')
   const sent = spawnHook(JSON.stringify(unreadMessage))
   assert.equal(sent.status, 0)
@@ -669,7 +810,7 @@ test('in Max a done handback naming only an extensionless file or dotfile withou
 
 test('in Max a graded docs handback passes at the pass mark and fails under it', () => {
   const max = projectWith('{"mode":"max"}')
-  assert.equal(decide(handbackIn(max, DOCS_ONLY('done', '9/10 (reviewer, 0 fix rounds)')), {}), null)
+  assert.equal(decide(reviewed(handbackIn(max, DOCS_ONLY('done', '9/10 (reviewer, 0 fix rounds)')), 9), {}), null)
   assert.match(decide(handbackIn(max, DOCS_ONLY('done', '8/10 (reviewer, 1 fix round)')), {}), /under the pass mark \(9\/10\)/)
 })
 
@@ -1121,6 +1262,12 @@ test('a done, ungraded REPORT whose transcript shows Write, Edit or MultiEdit on
 })
 
 const callTo = (name, input) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id: `toolu_${name}`, name, input }] } })
+
+// wrong implementation: NotebookEdit left out of the write tools, or its path read from file_path, which a NotebookEdit call does not have
+test('a done, ungraded REPORT whose transcript shows a NotebookEdit needs the grade too', () => {
+  assert.match(decide(gradedHandback([callTo('NotebookEdit', { notebook_path: 'analysis/eda.ipynb', new_source: 'x = 1' })], NO_CODE_NAMED), {}, tempDir()), /no reviewer grade/)
+  assert.equal(decide(gradedHandback([callTo('NotebookEdit', { notebook_path: 'docs/tour.ipynb', new_source: 'x = 1' })], NO_CODE_NAMED), {}, tempDir()), null, 'a notebook under docs/ is a doc')
+})
 const shellCall = (command, name = 'Bash') => callTo(name, { command })
 
 test('a done, ungraded REPORT whose head sent a job to the coder helper, or whose shell wrote a code file, needs the grade', () => {
@@ -1161,7 +1308,20 @@ test('writes to docs, .team/ or nothing leave a no-code REPORT alone, and so do 
     assert.equal(decide(gradedHandback(entries, NO_CODE_NAMED), {}, tempDir()), null)
   }
   assert.equal(decide(gradedHandback([writeTo('Write', 'src/cart.mjs')], REPORT_WITH('partial', 'the cart endpoint', null)), {}, tempDir()), null)
-  assert.equal(decide(gradedHandback([writeTo('Write', 'src/cart.mjs')], REPORT_WITH('done', 'the cart endpoint', '9/10 (reviewer, 0 fix rounds)')), {}, tempDir()), null, 'a graded REPORT is not this rule')
+  const wroteAndReviewed = [writeTo('Write', 'src/cart.mjs'), ...REVIEW_FORMS.tool_result(9)]
+  const graded = REPORT_WITH('done', 'the cart endpoint', '9/10 (reviewer, 0 fix rounds)')
+  assert.equal(decide(gradedHandback(wroteAndReviewed, graded), {}, tempDir()), null, 'a graded REPORT is not this rule')
+})
+
+// wrong implementation: the pass mark and the item minimum read off the Changed line alone, so a low grade passes once that line names no code
+test('a done REPORT whose Changed line hides its code is held to the marks of the mode; one that wrote no code is held to the truth alone', () => {
+  const wrote = writeTo('Write', 'src/cart.mjs')
+  const hidden = quality => REPORT_WITH('done', 'the cart endpoint', `${quality}/10 (reviewer, 2 fix rounds)`)
+  const lowItem = [reviewerCall, resultOf(`${gradeSaid(8)}  errors: 5 — swallowed\n`)]
+  assert.match(decide(gradedHandback([wrote, ...REVIEW_FORMS.tool_result(7)], hidden(7)), {}, tempDir()), /under the pass mark \(8\/10\)/)
+  assert.match(decide(gradedHandback([wrote, ...lowItem], hidden(8)), {}, tempDir()), /scored errors 5\/10/)
+  assert.equal(decide(gradedHandback(REVIEW_FORMS.tool_result(7), hidden(7)), {}, tempDir()), null, 'no code, so no pass mark')
+  assert.equal(decide(gradedHandback(lowItem, hidden(8)), {}, tempDir()), null, 'no code, so no item minimum')
 })
 
 test('a transcript that cannot be read leaves a no-code REPORT through with the unread notice, never a refusal', () => {

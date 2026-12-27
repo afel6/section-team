@@ -163,7 +163,7 @@ The h5 file is an 11-line section memory note about how to run near-miss copies,
 | Balanced (8, no item under 6) | 9 | 26 | 21 | 16 of 21 | 5 | 21 of 21 | 1 | none |
 | Max (9, no item under 7) | 9 | 31 | 21 | 14 of 21 | 6 | 21 of 21 | 3 | none |
 
-No hidden test failed after a passing gate, since none failed at all. Per-run rows, with every graded item, are in [`gate-stats-mo.json`](../bench/data/modes/gate-stats-mo.json).
+No hidden test failed after a passing gate, since none failed at all. Per-run rows, with every graded item, are in [`gate-stats-mo.json`](https://github.com/afel6/section-team/blob/495874dbe1999e1d786e4850f66a5aad5241729a/bench/data/modes/gate-stats-mo.json).
 
 ## Leak scan
 
@@ -249,4 +249,4 @@ It does not compare directly. Solo scored 8.16 in the held-out round, with the u
 
 ## Recompute
 
-Raw data and the recompute command are in [`bench/data/modes/`](../bench/data/modes/). The full evidence (each run's transcripts, solution folders and judge transcripts) is on the branch `bench/mode-round-cloud-results`, at commit `f37b48c`.
+Raw data and the recompute command are in [`bench/data/modes/`](https://github.com/afel6/section-team/tree/495874dbe1999e1d786e4850f66a5aad5241729a/bench/data/modes/). The full evidence (each run's transcripts, solution folders and judge transcripts) is on the branch `bench/mode-round-cloud-results`, at commit `f37b48c`.

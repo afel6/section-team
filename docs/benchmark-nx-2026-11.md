@@ -86,7 +86,7 @@ All 5 team h8 runs took the direct tier: they spawned only the reviewer. All 5 b
 
 ## Bars and keep rule
 
-The bars come from `bench/bars-nx.json` in `nx-freeze`. Each is team against base on h8 unless it says otherwise; quality is Codex's five-dimension mean. The readings are the output of `bench/bars.mjs`, published as [`bench/data/nx/bars-nx.json`](../bench/data/nx/bars-nx.json).
+The bars come from `bench/bars-nx.json` in `nx-freeze`. Each is team against base on h8 unless it says otherwise; quality is Codex's five-dimension mean. The readings are the output of `bench/bars.mjs`, published as [`bench/data/nx/bars-nx.json`](https://github.com/afel6/section-team/blob/495874dbe1999e1d786e4850f66a5aad5241729a/bench/data/nx/bars-nx.json).
 
 | Bar | Result | What it asks | Reading |
 |---|---|---|---|
@@ -335,7 +335,7 @@ No bar was set for these gaps; they are reported. All quality figures are Codex'
 
 ### Mode fidelity: two runs flagged
 
-[`bench/data/nx/mode-check-nx.json`](../bench/data/nx/mode-check-nx.json) checks each run against its mode's rules. 25 of 27 runs were faithful. Two h10 runs were flagged not faithful, with three flags between them:
+[`bench/data/nx/mode-check-nx.json`](https://github.com/afel6/section-team/blob/495874dbe1999e1d786e4850f66a5aad5241729a/bench/data/nx/mode-check-nx.json) checks each run against its mode's rules. 25 of 27 runs were faithful. Two h10 runs were flagged not faithful, with three flags between them:
 
 | Run | Flag | What it was |
 |---|---|---|
@@ -389,7 +389,7 @@ Unfaithful runs count in every figure on this page. Only the faithful-only check
 
 ## Data
 
-- **Files.** All files are in [`bench/data/nx/`](../bench/data/nx/), and [its README](../bench/data/nx/README.md) lists what each one holds.
+- **Files.** All files are in [`bench/data/nx/`](https://github.com/afel6/section-team/tree/495874dbe1999e1d786e4850f66a5aad5241729a/bench/data/nx/), and [its README](https://github.com/afel6/section-team/blob/495874dbe1999e1d786e4850f66a5aad5241729a/bench/data/nx/README.md) lists what each one holds.
 - **Recompute.** `node bench/data/nx/recompute.mjs` reprints the tables above from that folder alone.
 - **Not published.**
   - The preflight's pin file (`preflight-nx.json`), because it holds a local home path.

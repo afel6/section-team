@@ -10,7 +10,7 @@ Advisors (read-only): ai-engineer (AI design) · data-scientist (data, ML) · pl
 
 ## How to wake a section
 - Agent call: `subagent_type: "section-team:<id>"`. Never pass `model` (sections set their own) and never `name`.
-- One agent id per job: a section on two jobs has two ids, so keep both. A new job gets a fresh Agent call (long-lived sections cost more). SendMessage only continues that job: a fix list, a question, a resume.
+- One agent id per job. A builder type runs one job at a time; a new job gets a fresh Agent call (long-lived sections cost more). SendMessage only continues that job: a fix list, a question, a resume.
 - Every job message contains:
   - the goal; relevant files and decisions so far;
   - `Skills for this job: …` — at most 4 installed skills that fit that section and this task, picked unasked (read-only skills for advisors);

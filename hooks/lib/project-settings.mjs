@@ -1,6 +1,10 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { gitTimeout } from './deadline.mjs'
+import { gitEnv } from './digest.mjs'
+import { checkoutAbove, checkoutOf } from './packet.mjs'
 import { projectRoot } from './paths.mjs'
 
 // The settings files Claude Code reads from a project folder. A cloned repo can commit either one, and Claude Code hands their env to the
@@ -66,21 +70,32 @@ export function projectHomeVar(folders) {
   return HOME_VARS.find(name => folders.some(folder => projectEnvSets(folder, name))) ?? null
 }
 
-// Whether dir or a folder above it holds a .git: a folder, or the file a linked worktree or submodule has.
+// Where dir lies for the question whether its files need a packet, answered from files alone: 'checkout'; 'outside' git, also when the nearest .git above
+// dir is the home folder's own, whose checkout is no project and far too large to copy; or 'home', that home folder itself. By its path as written and by
+// its real path dir must lead to the home folder, so a link in it to a repository stays a checkout. The home rule is off when the home path is not
+// absolute or the .claude settings of dir or its checkout set HOME or USERPROFILE, since a repository could make itself the home folder.
+export function placeOf(dir, home = homedir()) {
+  if (checkoutOf(resolve(dir)) === null) return 'outside'
+  try {
+    const [own, at] = [realpathSync.native(home), realpathSync.native(dir)]
+    const tops = [checkoutAbove(resolve(dir)), checkoutAbove(at)].filter(top => top !== null)
+    const isOwn = isAbsolute(home) && tops.every(top => sameFolder(realpathSync.native(top), own)) && projectHomeVar([dir, ...tops]) === null
+    if (!isOwn) return 'checkout'
+    return sameFolder(at, own) ? 'home' : 'outside'
+  } catch {
+    return 'checkout' // a home folder that is not there, or settings that cannot be read
+  }
+}
+
+// Whether dir or a folder above it holds a .git, readable or not: a folder, or the file a linked worktree or submodule has.
 const gitAbove = dir => existsSync(join(dir, '.git')) || (dirname(dir) !== dir && gitAbove(dirname(dir)))
-
-// git's location variables. A project's .claude settings env reaches the hook, and with one of these set git answers for another repo.
-const GIT_LOCATION_VARS = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_INDEX_FILE', 'GIT_CEILING_DIRECTORIES']
-
-// A copy of the process env without them, in any letter case (Windows reads Git_Dir as GIT_DIR).
-const gitEnv = () => Object.fromEntries(Object.entries(process.env).filter(([key]) => !GIT_LOCATION_VARS.includes(key.toUpperCase())))
 
 // The checkout's top folder (in a linked worktree, the worktree itself, which projectRoot never gives), or null with no repository
 // here. Throws one line naming no path when a .git is there but git cannot answer (no git, a timeout, a .git it cannot read): the
 // callers count that as set.
 function topFolder(dir) {
   try {
-    return execFileSync('git', ['-C', dir, 'rev-parse', '--show-toplevel'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000, env: gitEnv() }).trim() || null
+    return execFileSync('git', ['-C', dir, 'rev-parse', '--show-toplevel'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: gitTimeout(), env: gitEnv() }).trim() || null
   } catch {
     if (!gitAbove(resolve(dir))) return null // no repository, so no top folder to read settings from
     throw new Error("git could not name this checkout's top folder")

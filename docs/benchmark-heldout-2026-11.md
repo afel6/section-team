@@ -107,4 +107,4 @@ Most of the gap is in **tests** (+1.94) and docs (+0.67): the team's testing sec
 
 ## Recompute
 
-Raw data and the recompute command are in [`bench/data/heldout/`](../bench/data/heldout/).
+Raw data and the recompute command are in [`bench/data/heldout/`](https://github.com/afel6/section-team/tree/495874dbe1999e1d786e4850f66a5aad5241729a/bench/data/heldout/).

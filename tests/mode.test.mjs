@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import childProcess from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -303,6 +304,22 @@ test('lean is refused when it is picked, and writing a mode replaces a saved lea
   assert.equal(readFileSync(modeFile(root), 'utf8'), '{"mode":"lean","autoInstallSkills":true}')
   writeMode(root, 'max')
   assert.deepEqual(readMode(root), { mode: 'max', autoInstallSkills: true, problem: null, modeUsable: true })
+})
+
+// wrong implementation: every failed git call read alike: one that ran out of time as "not tracked", so a Max the repository committed passes for the
+// user's own; or a folder outside git as "not known", so the user's own Max stops there
+test('a Max that git had no time to check says so and stays Max; one git answers for, or is in no repository, does not', t => {
+  const root = withModeFile('{"mode":"max"}')
+  const max = { mode: 'max', autoInstallSkills: null, problem: null, modeUsable: true }
+  const answers = failure => t.mock.method(childProcess, 'execFileSync', () => {
+    if (failure === null) return ''
+    throw Object.assign(new Error('git failed'), failure)
+  })
+  for (const [failure, expected] of [[{ code: 'ETIMEDOUT' }, { ...max, maxUnverified: true }], [{ status: 128 }, max], [{ code: 'ENOENT' }, max], [null, max]]) {
+    answers(failure)
+    assert.deepEqual(readMode(root), expected, JSON.stringify(failure))
+    t.mock.restoreAll()
+  }
 })
 
 // The per-project off switch: a saved off reads as Balanced plus off: true, so a hook that does not check the flag still runs Balanced.

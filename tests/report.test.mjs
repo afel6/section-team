@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { sectionIdFromType, extractReport, parseReport, reportHead, SECTION_IDS, changesCode, changesFiles, needsGate, failsGate, PASS_OVERALL } from '../hooks/lib/report.mjs'
+import { sectionIdFromType, extractReport, parseReport, reportHead, SECTION_IDS, changedPaths, changesCode, changesFiles, needsGate, failsGate, PASS_OVERALL } from '../hooks/lib/report.mjs'
 import { GATES } from '../hooks/lib/mode.mjs'
+import { LONG_RUNS, assertReadsFast } from './long-runs.mjs'
 
 const CLEAN = `Some work notes first.
 
@@ -99,6 +100,44 @@ test('the last REPORT heading wins', () => {
   assert.equal(parseReport(block).job, 'second try')
 })
 
+const FULL = '## REPORT · backend\nStatus: done\nJob: api\nChanged: src/x.mjs\nQuality: 9/10 (reviewer, 0 fix rounds)\n'
+
+// wrong implementation: the last heading taken whatever stands under it, so a heading for notes hides the REPORT above it
+test('a later heading with no Status, Changed or Quality under it does not take the place of the REPORT, and its text stays in the block', () => {
+  for (const [name, after] of Object.entries({
+    'words only': '## Report notes\nThe endpoint is in place.\n',
+    'another field': '## REPORT, continued\nNext: rate limiting\nR4: src/x.mjs:42\n',
+    'a field with no value': '## Report notes\n**Status:**\nChanged:\n- the cart page\n',
+    'a field after the code fence that holds the heading': '```\n## Report notes\n```\nStatus: fine\n',
+    'two such headings': '## Report notes\nfine\n### Report log\nfine\n',
+  })) {
+    const text = `Two lines of notes.\n\n${FULL}\n${after}`
+    assert.equal(extractReport(text), `${FULL}\n${after}`, name)
+    assert.equal(reportHead(text), 'Two lines of notes.', name)
+    const { status, changed, quality } = parseReport(extractReport(text))
+    assert.deepEqual({ status, changed, quality }, { status: 'done', changed: 'src/x.mjs', quality: 9 }, name)
+  }
+})
+
+test('of two REPORTs the last one counts, whichever of Status, Changed or Quality it gives, and so does the one below a quoted template', () => {
+  for (const last of [
+    FULL.replace('9/10', '7/10'), '## REPORT\nStatus: partial\n', '### Report · api\n**Changed:** none\n', '## report\r\n- quality: 8/10\r\n',
+    '```\n## REPORT\nStatus: blocked\n```\n',
+  ]) {
+    const lf = last.replace(/\r\n/g, '\n')
+    assert.equal(extractReport(`${FULL}\n${last}`), lf.replaceAll('```\n', ''), last)
+  }
+  const template = '## REPORT · <section>\nStatus:       done | partial | blocked | ungraded\nChanged:      <files, or "none">\nQuality:      <overall>/10\n'
+  for (const quoted of [template, `\`\`\`\n${template}\`\`\`\n`]) assert.equal(extractReport(`${quoted}\n${FULL}`), FULL)
+})
+
+test('with no Status, Changed or Quality line under any heading, the last heading counts', () => {
+  assert.equal(extractReport('notes\n## REPORT · backend\nall done\n'), '## REPORT · backend\nall done\n')
+  assert.equal(reportHead('notes\n## REPORT · backend\nall done\n'), 'notes')
+  assert.equal(extractReport('Status: done\n## REPORT\nJob: one\n\n## Report notes\nJob: two\n'), '## Report notes\nJob: two\n')
+  assert.equal(reportHead('## REPORT\nJob: one\n\n## Report notes\nJob: two\n'), '## REPORT\nJob: one')
+})
+
 test('keeps fenced code blocks inside the report', () => {
   const text = '## REPORT · backend\nStatus: partial\nProblems:\n```js\nconst x = 1\n```\nNext: deploy\n'
   const block = extractReport(text)
@@ -111,6 +150,32 @@ test('parseReport reads the reviewer grade', () => {
   assert.equal(parseReport('## REPORT · backend\nStatus: done\nQuality:      8.5/10 (reviewer, 1 fix rounds)\n').quality, 8.5)
   assert.equal(parseReport('## REPORT · docs\nStatus: done\nQuality: n/a (no code)\n').quality, null)
   assert.equal(parseReport('## REPORT · docs\nStatus: done\n').quality, null)
+  // wrong implementation: another count on an n/a line read as a grade, so honest work that needs no review is refused for having none
+  for (const quality of ['n/a (docs only; 10/10 links resolve)', 'N/A, 9/10 pages read', '`n/a` (10/10 links)', '_n/a_ (10/10 links)']) {
+    assert.equal(parseReport(`## REPORT · docs\nStatus: done\nQuality: ${quality}\n`).quality, null, quality)
+  }
+  // wrong implementation: an n/a anywhere on the line taken for no grade, so a grade that names an item not scored is lost
+  assert.equal(parseReport('## REPORT · backend\nStatus: done\nQuality: 9/10 (reviewer, 1 fix round; security n/a)\n').quality, 9)
+  // wrong implementation: n/a read from the start of a longer word, so the grade after it is lost
+  assert.equal(parseReport('## REPORT · backend\nStatus: done\nQuality: n/archive 9/10\n').quality, 9)
+})
+
+// wrong implementation: a pattern that starts again at each character of a run, or splits a run of spaces in every way, so one long line keeps a reader
+// for minutes and the hook that checks the grade is stopped at its time limit
+test('a REPORT is read in time in step with its length, whatever long run stands above it, in a label or in the value of a field', () => {
+  const block = lines => `## REPORT · backend\n${lines}\n`
+  const names = ['Status', 'Job', 'Changed', 'Tests', 'Quality', 'Coordination', 'Helpers used', 'Problems', 'Next']
+  const places = {
+    'above the REPORT': run => `${run}\n${FULL}`,
+    'in a label': run => block(`Job${run}!: api`),
+    'before a line separator': run => block(`Job:${run}x\u2028!`),
+    ...Object.fromEntries(names.map(name => [`the value of ${name}`, run => block(`${name}:${run}!`)])),
+  }
+  const readAll = text => {
+    const { changed } = parseReport(extractReport(text))
+    return [reportHead(text), changesCode(changed), changesFiles(changed), changedPaths(changed)]
+  }
+  for (const [place, textOf] of Object.entries(places)) for (const run of LONG_RUNS) assertReadsFast(readAll, textOf(run), place)
 })
 
 test('changesCode: true only when the Changed line names a non-doc file', () => {
@@ -158,6 +223,7 @@ test('needsGate: changed code without a reviewer grade, unless the section is bl
   const report = (changed, quality, status = 'done') => parseReport(`## REPORT · backend\nStatus: ${status}\nChanged: ${changed}\n${quality === undefined ? '' : `Quality: ${quality}\n`}`)
   assert.equal(needsGate(report('src/api.mjs')), true)
   assert.equal(needsGate(report('src/api.mjs', 'n/a (no code)')), true)
+  assert.equal(needsGate(report('src/api.mjs', 'n/a (10/10 links resolve)')), true)
   assert.equal(needsGate(report('src/api.mjs', '8.5/10 (reviewer, 1 fix rounds)')), false)
   assert.equal(needsGate(report('src/api.mjs', '6/10 (reviewer, 2 fix rounds)', 'partial')), false)
   assert.equal(needsGate(report('src/api.mjs', 'not graded: reviewer unavailable', 'partial')), false)

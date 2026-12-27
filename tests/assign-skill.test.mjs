@@ -205,7 +205,7 @@ describe('assign-skill CLI in a temp copy of the plugin, with a temp home', () =
   const withPlugin = (extra, fn) => {
     const tmp = mkdtempSync(join(tmpdir(), 'st-cli-'))
     try {
-      for (const d of ['scripts', 'hooks/lib', 'agents', 'skills', 'brief']) cpSync(join(ROOT, d), join(tmp, d), { recursive: true })
+      for (const d of ['scripts', 'hooks/lib', 'agents', 'kit/agents', 'skills', 'brief']) cpSync(join(ROOT, d), join(tmp, d), { recursive: true })
       mkdirSync(homeOf(tmp))
       writeFileSync(shippedFile(tmp), `${JSON.stringify(extra, null, 2)}\n`)
       const gen = run(tmp, 'gen-agents.mjs')

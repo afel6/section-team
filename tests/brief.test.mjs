@@ -53,13 +53,22 @@ test('balanced brief matches its fixture, character for character', () => {
 test('every mode gives a new job a fresh section and keeps SendMessage for the same job', () => {
   for (const mode of MODES) {
     const brief = assembleBrief(mode)
-    assert.ok(brief.includes('- One agent id per job: a section on two jobs has two ids, so keep both. A new job gets a fresh Agent call (long-lived sections cost more). SendMessage only continues that job: a fix list, a question, a resume.'), mode)
+    assert.ok(brief.includes('- One agent id per job. A builder type runs one job at a time; a new job gets a fresh Agent call (long-lived sections cost more). SendMessage only continues that job: a fix list, a question, a resume.'), mode)
     assert.ok(brief.length < 9000, `${mode} brief is ${brief.length} chars`)
     assert.ok(!brief.includes("Keep each job's agent id"), mode)
     assert.ok(brief.includes('start a fresh one on the final-review job'), mode)
     assert.ok(brief.includes('(wake it if it has no id)'), mode)
     assert.ok(!brief.includes('Wake each section once per session'), mode)
     assert.ok(!brief.includes('so it keeps its context'), mode)
+  }
+})
+
+// The Agent entry refuses a second working head of one builder type. wrong implementation: the rule told in one line, while another plans two at once
+test('every mode runs builders side by side only when their types differ', () => {
+  for (const mode of MODES) {
+    const brief = assembleBrief(mode)
+    assert.ok(brief.includes(' Different builders run in parallel; parts that touch the same files run one after another.'), mode)
+    for (const old of ['two jobs', 'two ids', 'Independent parts run in parallel']) assert.ok(!brief.includes(old), `${mode}: still says "${old}"`)
   }
 })
 
@@ -220,7 +229,7 @@ test('max tiers keep the balanced tier rules that do not depend on the mode', ()
     'Multi-area work: two or more builder areas (for example backend plus frontend, or a database, an API and a UI), or one area clearly bigger than about 600 lines.',
     'Wake each needed builder',
     'Do not build multi-area work yourself, even when the plan is pre-approved.',
-    'Independent parts run in parallel; parts that touch the same files run one after another.',
+    'Different builders run in parallel; parts that touch the same files run one after another.',
   ]
   for (const text of shared) assert.ok(balanced.some(line => line.includes(text)), `tiers-balanced lacks "${text.slice(0, 60)}"`)
   const own = {
