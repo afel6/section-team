@@ -84,6 +84,39 @@ test('status survives punctuation, backticks and emoji around the word', () => {
   assert.equal(parseReport('## REPORT · docs\nStatus: shipped\n').status, 'shipped')
 })
 
+// wrong implementation: a status word taken from the inside of a longer word, or from words that deny it, so a done REPORT passes for blocked and its grade
+// is never checked; a match on whole words only, so "partially done" counts as done; or "was done" read as a done that is denied, so the word after it counts
+test('a status word counts only where it starts a word and nothing right before it denies it', () => {
+  for (const [raw, want] of [
+    ['unblocked, done', 'done'], ['un-blocked, done', 'done'], ['Unblocked; DONE', 'done'],
+    ['not blocked, done', 'done'], ['no longer blocked, done', 'done'], ['Not  `blocked`: done', 'done'], ["isn't blocked any more, done", 'done'],
+    ['nothing blocked, all done', 'done'], ['not blocked, not partial, done', 'done'], ['not done, blocked', 'blocked'],
+    ['partially done', 'partial'], ['ungraded (work done)', 'ungraded'], ['partial, tests done', 'partial'], ['_blocked_', 'blocked'],
+    ['done, not blocked', 'done'], ['no, blocked', 'blocked'], ['cannot go on — blocked', 'blocked'],
+    ['isn’t blocked, done', 'done'], ['neither blocked nor partial, done', 'done'], ['previously blocked, now done', 'done'],
+    ['was `blocked`, done', 'done'], ['tests were partial, done now', 'done'], ['without partial work, done', 'done'],
+    ['the migration was done, partial index included', 'done'], ['both endpoints were `done`; blocked users cannot log in', 'done'],
+    ['neither blocked nor partial, everything was done', 'done'], ['was done, now blocked', 'done'], ['previously done, now blocked', 'blocked'],
+    ['minor blocked, done', 'blocked'], ['blocked, was done', 'blocked'],
+  ]) {
+    assert.equal(parseReport(`## REPORT · docs\nStatus: ${raw}\n`).status, want, raw)
+  }
+  for (const raw of ['unblocked', 'not blocked', 'no longer blocked', 'not partial']) {
+    const report = parseReport(`## REPORT · backend\nStatus: ${raw}\nChanged: src/api.mjs\n`)
+    assert.equal(needsGate(report), true, raw)
+  }
+})
+
+// wrong implementation: a section that says only what it was before read as one that claims done, so it is sent back for a grade
+test('a status that holds nothing but a word denied by neither, nor, without, previously, was or were is read as that word', () => {
+  for (const [raw, want] of [
+    ['previously blocked', 'blocked'], ['the deploy was blocked', 'blocked'], ['tests were partial', 'partial'], ['neither blocked nor partial', 'blocked'],
+    ['not blocked, was partial', 'partial'], ['without done', 'done'],
+  ]) {
+    assert.equal(parseReport(`## REPORT · docs\nStatus: ${raw}\n`).status, want, raw)
+  }
+})
+
 test('heading is matched case-insensitively', () => {
   for (const heading of ['## Report · docs', '## report · docs', '### REPORT']) {
     const block = extractReport(`notes\n${heading}\nStatus: done\n`)
@@ -146,6 +179,50 @@ test('keeps fenced code blocks inside the report', () => {
   assert.equal(parseReport(block).next, 'deploy')
 })
 
+const LOGGED = '## REPORT · backend\nStatus: done\nChanged: src/x.mjs\nTests: 3 ran, 1 log\n'
+const GRADED = 'Quality: 9/10 (reviewer, 0 fix rounds)\nNext: none\n'
+
+// wrong implementation: the first fence line taken for the end of the REPORT, so the Quality line under a log is lost; or the last fence line, so the text
+// after the REPORT is read as part of it; or an inner block told by its language word alone, though a log often has none
+test('a REPORT in a code fence goes on past a fenced block in it and ends at its own closing fence', () => {
+  for (const [name, open, log, close] of [
+    ['a log with a language', '```', '```text\nok 1\n```\n', '```'],
+    ['a plain log', '```', '```\nok 1\n```\n', '```'],
+    ['a plain log in a fence with a language', '```markdown', '```\nok 1\n```\n', '```'],
+    ['two plain logs in a row', '```', '```\nok 1\n```\n\n```\nok 2\n```\n', '```'],
+    ['a plain log and one with a language', '```', '```\nok 1\n```\n```js\nok 2\n```\n', '```'],
+    ['a log in a longer fence', '````', '```\nok 1\n```\n', '````'],
+    ['a log in tildes', '```', '~~~\nok 1\n~~~\n', '```'],
+    ['a log in tildes that is not closed', '```', '~~~\nok 1\n', '```'],
+    ['a code span on a line of its own', '```', '```npm test```\n', '```'],
+    ['a log with a language that holds nothing', '```', '```text\n\n```\n', '```'],
+  ]) {
+    for (const after of ['', 'thanks\n', 'Job: none\n', '\n```\nok 3\n```\nJob: none\n']) {
+      const block = extractReport(`Notes.\n${open}\n${LOGGED}${log}${GRADED}${close}\n${after}`)
+      assert.equal(block, `${LOGGED}${log}${GRADED}`, `${name}, then ${JSON.stringify(after)}`)
+      assert.equal(parseReport(block).quality, 9, name)
+    }
+  }
+})
+
+// wrong implementation: every pair of fence lines skipped as an inner block, so a grade below the REPORT's own fence counts as its Quality line; or the blank
+// lines between that fence and the next block taken for a log
+test('text after the closing fence of a REPORT is no field of it, save a plain block with a new field that has other text between it and that fence', () => {
+  const quoted = `\`\`\`\n${GRADED}\`\`\`\n`
+  for (const [report, afters] of [
+    [LOGGED, [
+      GRADED, `\n${GRADED}`, `thanks\n\`\`\`\nok 1\n\`\`\`\n${GRADED}`, `\`\`\`\nok 1\n\`\`\`\n${GRADED}`,
+      `thanks\n\`\`\`yaml\n${GRADED}\`\`\`\n`, `\`\`\`js\nok 1\n\`\`\`\n${GRADED}\`\`\`\nok 2\n\`\`\`\n`,
+      quoted, `\n${quoted}`, `\n \t\n${quoted}`, `\n${quoted}\nthanks\n`,
+    ]],
+    [`${LOGGED}\`\`\`\nok 1\n\`\`\`\n${GRADED}`, ['```\nJob: none\n```\n', '\n```\nJob: none\n```\n']],
+  ]) {
+    for (const after of afters) assert.equal(extractReport(`\`\`\`\n${report}\`\`\`\n${after}`), report, JSON.stringify(after))
+  }
+  // the text between the two fences reads like a log of the REPORT, and nothing in it tells which it is
+  assert.equal(parseReport(extractReport(`\`\`\`\n${LOGGED}\`\`\`\n\nThe grade:\n\n${quoted}`)).quality, 9)
+})
+
 test('parseReport reads the reviewer grade', () => {
   assert.equal(parseReport('## REPORT · backend\nStatus: done\nQuality:      8.5/10 (reviewer, 1 fix rounds)\n').quality, 8.5)
   assert.equal(parseReport('## REPORT · docs\nStatus: done\nQuality: n/a (no code)\n').quality, null)
@@ -169,6 +246,8 @@ test('a REPORT is read in time in step with its length, whatever long run stands
     'above the REPORT': run => `${run}\n${FULL}`,
     'in a label': run => block(`Job${run}!: api`),
     'before a line separator': run => block(`Job:${run}x\u2028!`),
+    'after a fence that holds the REPORT': run => `\`\`\`\n${FULL}\`\`\`${run}\u2028!\n${run}`,
+    'before a status word': run => block(`Status: not${run}blocked`),
     ...Object.fromEntries(names.map(name => [`the value of ${name}`, run => block(`${name}:${run}!`)])),
   }
   const readAll = text => {

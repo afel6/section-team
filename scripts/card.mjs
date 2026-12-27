@@ -10,7 +10,7 @@
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { resolve } from 'node:path'
+import { relative, resolve, sep } from 'node:path'
 import { parseArgs } from 'node:util'
 import { CardError, cardText, madePath, makeCard, saveMade, shortId } from '../hooks/lib/card.mjs'
 import { gitEnv, parseId, treeId } from '../hooks/lib/digest.mjs'
@@ -69,17 +69,22 @@ function make(sliceId, dir, values) {
   } catch {
     throw new CardError('bad_input', 'the slice must be a J-…/S<n> id')
   }
+  const root = projectRoot(dir)
+  let file
   let planText
   try {
-    planText = readFileSync(planFile(projectRoot(dir), job), 'utf8')
+    file = planFile(root, job)
+    planText = readFileSync(file, 'utf8')
   } catch (err) {
-    throw new CardError('plan_unreadable', `the plan file of ${job} could not be read (${lineOf(err)})`)
+    // No file is known when the setting leads outside the project.
+    const where = file === undefined ? '' : `: looked for ${relative(root, file).split(sep).join('/')} in the project folder ${root}`
+    throw new CardError('plan_unreadable', `the plan file of ${job} could not be read (${lineOf(err)})${where}`)
   }
   const base = baseOf(dir)
   const { card, labels } = makeCard(planText, sliceId, { baseTree: base.baseTree, neverShip: values['never-ship'] ?? [], checks: values.check ?? [] })
-  const file = saveMade(homedir(), card, base.checkout)
+  const saved = saveMade(homedir(), card, base.checkout)
   const { text, labels: textLabels } = cardText(card, madePath(shortId(card)))
-  return { card: shortId(card), id: card.id, file, text, labels: [...labels, ...textLabels, ...base.labels] }
+  return { card: shortId(card), id: card.id, file: saved, text, labels: [...labels, ...textLabels, ...base.labels] }
 }
 
 function main(argv) {

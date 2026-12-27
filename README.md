@@ -2,13 +2,13 @@
 
 [![test](https://github.com/afel6/section-team/actions/workflows/test.yml/badge.svg)](https://github.com/afel6/section-team/actions/workflows/test.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) [![Latest release](https://img.shields.io/github/v/release/afel6/section-team)](https://github.com/afel6/section-team/releases)
 
-A Claude Code plugin that turns every session into a **supervisor** of a small engineering team: every job goes to an Opus specialist builder **section**, three advisors give advice without changing files, and a builder's done hand-back of changed code needs a passing Opus grade from the **reviewer gate** (best effort), or it hands back as `partial`, `blocked` or `ungraded`. The gate refuses a grade it cannot check, and it does not grade fixes made after a pass or after the final review (a Stop notice flags the latter). Each project picks a **mode** (Balanced or Max) or turns the team **off**, and a live **Team Board** shows who is working. Terms: [Glossary](#glossary).
+A Claude Code plugin that turns every session into a **supervisor** of a small engineering team: every job goes to an Opus specialist builder **section**, three advisors give advice without changing files, and a builder's done hand-back of changed code needs a passing Opus grade from the **reviewer gate** (best effort), or it hands back as `partial`, `blocked` or `ungraded`. The gate refuses a grade it cannot check, and it does not grade fixes made after a pass or after the final review. Each project picks a **mode** (Balanced or Max) or turns the team **off**, and a live **Team Board** shows who is working. Terms: [Glossary](#glossary).
 
 ![Team Board office](docs/img/office.png)
 
 *The board's office, drawn by the plugin's own code: one creature per builder section ([names](docs/how-it-works.md#team-board)).*
 
-Current version: 0.6.5. What changed: [CHANGELOG.md](CHANGELOG.md).
+Current version: 0.6.6. What changed: [CHANGELOG.md](CHANGELOG.md).
 
 ## Quickstart
 **Who it is for:** multi-area Node.js builds where you want a reviewer gate and saved reports, on a usage plan with room. Every job, even a question, wakes an Opus section, so it is not for Q&A or quick edits.
@@ -22,7 +22,7 @@ Current version: 0.6.5. What changed: [CHANGELOG.md](CHANGELOG.md).
 - **Every project:** `/plugin install section-team --marketplace afel6/section-team` (user scope: the supervisor in every project), then start a new session.
 - **Block pushes:** a hook refuses builders' push and destructive commands, best effort; your own session is not covered. To block it there, add `"permissions": {"deny": ["Bash(git push *)"]}` to `~/.claude/settings.json` ([limits, and the Windows PowerShell caveat](docs/how-it-works.md#enforce-the-no-push-rule-yourself)).
 - **Privacy:** skills.sh search is off by default; opt in with `SECTION_TEAM_SKILL_SEARCH=1` ([Network](#what-changes-in-your-sessions)).
-- **Pinned (recommended for teams):** `/plugin marketplace add afel6/section-team#section-team--v0.6.5`, then `/plugin install section-team@section-team` ([why](#install)).
+- **Pinned (recommended for teams):** `/plugin marketplace add afel6/section-team#section-team--v0.6.6`, then `/plugin install section-team@section-team` ([why](#install)).
 - **Turn it off:** `/team mode off` for one project (if the board does not load and `/team` is missing, put `{"mode": "off"}` in `.team/mode.json`), `claude plugin disable section-team@section-team` for every project, or `claude plugin uninstall section-team@section-team`, then `claude plugin marketplace remove section-team`, to remove it. Installed with `--scope local`? Add it to disable and uninstall. Off applies from your next session, `/clear` or `/compact` ([details](#turn-it-off-or-uninstall)).
 
 ## Cost and value
@@ -67,7 +67,7 @@ The grade is a same-model check, not calibrated against blind judges, and it ran
 
 `/plugin install section-team --marketplace afel6/section-team`, or in two steps: `/plugin marketplace add afel6/section-team`, then `/plugin install section-team@section-team`.
 
-**Pin a release (recommended for teams).** Without a ref the marketplace serves `main`, which moves only at releases. Claude Code takes `#ref` on a GitHub source to pin a tag ([docs](https://code.claude.com/docs/en/plugins/install#add-a-marketplace)): `/plugin marketplace add afel6/section-team#section-team--v0.6.5`, then `/plugin install section-team@section-team`.
+**Pin a release (recommended for teams).** Without a ref the marketplace serves `main`, which moves only at releases. Claude Code takes `#ref` on a GitHub source to pin a tag ([docs](https://code.claude.com/docs/en/plugins/install#add-a-marketplace)): `/plugin marketplace add afel6/section-team#section-team--v0.6.6`, then `/plugin install section-team@section-team`.
 **Tested on:** Claude Code 2.1.318 to 2.1.345; outside that range session start prints a notice, once per CLI version. Live sessions ran only on Windows 11 and cloud Linux; macOS has CI unit tests only.
 
 ### Turn it off or uninstall
@@ -107,14 +107,14 @@ Lean, the third, was removed in 0.3.0 (a saved `lean` runs as Balanced, with one
 - **Mode file:** `.team/mode.json`; no file means Balanced. One committed to a cloned repo that asks for Max runs at Balanced until you opt in with `/team mode max`. Only `SECTION_TEAM_AUTO_INSTALL_SKILLS=1` in your user settings turns automatic skill installs on: a project's `.claude/settings.json` or `settings.local.json` that sets this variable, `HOME` or `USERPROFILE` (a key in any letter case counts) keeps automatic installs off, with one line saying so. [More](docs/how-it-works.md#mode-file).
 
 ## Team Board
-- The strip (who is awake, tokens, helpers, the mode picker), `/team` (one box per awake section, with its grade) and `/chats` (one card per open chat) use the early-access Mods API, tested on Claude Code 2.1.318. If the board does not load, one line per session says so: "section-team: the Team Board did not load or is failing in this session (Claude Code's early-access Mods API); /team and the Mode picker are unavailable, and .team/mode.json still sets the mode." Without the board you can still turn the team off with `{"mode": "off"}` in `.team/mode.json`.
-- Outside the terminal the board shows an office with a creature per builder. Each hops on hover; press to squish, click to fling (not VS Code). This version is untried by hand on desktop, VS Code and mobile. The terminal keeps the text board. Names, looks and motion (`/team name`, `/team office`; `/team office calm|lively`, calm by default): [details](docs/how-it-works.md#team-board). Opt-in extras: [playful UI](docs/playful-ui.md).
+- The strip (who is awake, tokens, helpers, mode picker), `/team` (one box per awake section, with its grade) and `/chats` (one card per open chat) show on the computer (terminal, desktop app, VS Code; mobile unconfirmed) and use the early-access Mods API, tested on Claude Code 2.1.318. If the board does not load, a line per session says: "section-team: the Team Board did not load or is failing in this session (Claude Code's early-access Mods API); /team and the Mode picker are unavailable, and .team/mode.json still sets the mode." Without it, turn the team off with `{"mode": "off"}` in `.team/mode.json`.
+- Outside the terminal the board shows an office with a creature per builder. Each hops on hover; press to squish, click to fling (not VS Code). This version is untried by hand there. The terminal keeps the text board. Names, looks and motion (`/team name`, `/team office`; `/team office calm|lively`, default calm): [details](docs/how-it-works.md#team-board). Opt-in extras: [playful UI](docs/playful-ui.md).
 
 ## Sections
 Builders: frontend, backend, database, testing, security, devops, uiux, docs, ai-llm, mobile. Advisors, which change no project files: ai-engineer, data-scientist, plan-advisor. In full: [docs/how-it-works.md](docs/how-it-works.md#sections).
 - **Models:** Sections and the reviewer use the `opus` model alias (they follow your session's Opus version, or the alias default), the coder `sonnet` and the scout `haiku` (`opus` has meant Opus 5.5 since Claude Code 2.1.280).
 - **Skills:** a section never installs one; it names a `Suggested skill:` and the supervisor asks you, then installs it through `section-team:add-skill` after a safety review and saves the assignment in `~/.claude/section-team/roster-extra.json`: after `claude plugin update`, run `node "<plugin root>/scripts/assign-skill.mjs" --reapply` once to restore it (session start shows the exact command when the agents lack it). With automatic installs on, a suggested or found skill installs without asking only if its owner is listed in `~/.claude/section-team/trusted-sources.json`.
-- **Reviewer gate:** builders send changed files to `section-team:reviewer`; a hook refuses a done hand-back with changed code and no passing grade, or with no REPORT, so the section must run the reviewer or hand back as `partial`, `blocked` or `ungraded`. A grade it cannot check is refused too. Small fixes after a pass are not graded again, and the supervisor's after the final review only get a Stop notice (the known issue above).
+- **Reviewer gate:** builders send changed files to `section-team:reviewer`; a hook refuses (outside auto mode at most 3 times, then it tells you) a done hand-back with changed code and no passing grade, a grade it cannot check, or no REPORT, so the section runs the reviewer or hands back as `partial`, `blocked` or `ungraded`. Small fixes after a pass are not graded again, and the supervisor's after the final review only get a Stop notice (the known issue above).
 - **Tools and MCP grants:** builder heads get no project MCP servers; frontend, testing, uiux and ai-llm also list `mcp__Claude_Browser__*`, `mcp__chrome-devtools__*` and `mcp__playwright__*`; whether those wildcards take effect is unchecked. No section gets `mcp__claude-in-chrome__*` (your logged-in Chrome) ([the list](docs/how-it-works.md#sections)).
 
 ## Long sessions

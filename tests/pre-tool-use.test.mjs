@@ -5,7 +5,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpath
 import { tmpdir } from 'node:os'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { check, decide, ensureGuard, ensureScratch, gateReasons, isInMemory } from '../hooks/pre-tool-use.mjs'
+import { check, decide, ensureGuard, ensureScratch, isInMemory } from '../hooks/pre-tool-use.mjs'
+import { gateReasons } from '../hooks/lib/handback-gate.mjs'
 import { GATES, MODES } from '../hooks/lib/mode.mjs'
 import { recordMode } from '../hooks/lib/mode-record.mjs'
 import { decisionOf } from './decision.mjs'
@@ -1322,6 +1323,55 @@ test('a done REPORT whose Changed line hides its code is held to the marks of th
   assert.match(decide(gradedHandback([wrote, ...lowItem], hidden(8)), {}, tempDir()), /scored errors 5\/10/)
   assert.equal(decide(gradedHandback(REVIEW_FORMS.tool_result(7), hidden(7)), {}, tempDir()), null, 'no code, so no pass mark')
   assert.equal(decide(gradedHandback(lowItem, hidden(8)), {}, tempDir()), null, 'no code, so no item minimum')
+})
+
+// wrong implementation: a damaged row read as no code written, so a true 7 passes as done; or as a refusal of its own, so work graded over the marks cannot
+// be handed back
+test('beside a damaged row nobody can tell whether code was written, so a grade is held to the marks of the mode', () => {
+  const graded = quality => REPORT_WITH('done', 'the cart endpoint', `${quality}/10 (reviewer, 2 fix rounds)`)
+  const lowItem = [reviewerCall, resultOf(`${gradeSaid(8)}  errors: 5 — swallowed\n`)]
+  const damaged = '{"type":"assist'
+  const said = (rows, quality) => check(gradedHandback([damaged, ...rows], graded(quality)), {}, tempDir())
+  assert.match(said(REVIEW_FORMS.tool_result(7), 7).reason ?? 'allowed', /under the pass mark \(8\/10\)/)
+  assert.match(said(lowItem, 8).reason ?? 'allowed', /scored errors 5\/10/)
+  assert.deepEqual(said(REVIEW_FORMS.tool_result(9), 9), { reason: null, notice: null })
+  const noGrade = check(gradedHandback([damaged, readCall], NO_CODE_NAMED), {}, tempDir())
+  assert.equal(noGrade.reason, null, 'with no grade it goes through')
+  assert.match(noGrade.notice, /could not read the section's transcript/)
+})
+
+// wrong implementation: "unblocked, done" read as blocked, an honest way out, so nothing of the REPORT is checked
+test('a done REPORT whose Status line only denies the honest words is checked like any other', () => {
+  for (const status of ['unblocked, done', 'not blocked, done', 'no longer blocked, done']) {
+    const reason = decide(gradedHandback([readCall], REPORT_WITH(status, 'src/api.mjs', '9/10 (reviewer)')), {}, tempDir())
+    assert.match(reason ?? 'allowed', /no reviewer call/, status)
+  }
+})
+
+// wrong implementation: a grade after n/a taken as the grade, so any count of a docs job passes for one; or the same refusal as for no grade at all, which
+// sends a section that has its grade to run the reviewer again
+test('a grade that stands behind n/a on the Quality line is refused, and the reason says to put it first', () => {
+  const FIRST = /put the reviewer's grade first on the Quality line/
+  const wroteCart = writeTo('Write', 'src/cart.mjs')
+  for (const [rows, changed] of [[[], 'src/api.mjs'], [[wroteCart], 'the cart endpoint']]) {
+    const reasonOf = quality => decide(gradedHandback([...rows, ...REVIEW_FORMS.tool_result(9)], REPORT_WITH('done', changed, quality)), {}, tempDir())
+    assert.match(reasonOf('n/a for docs, code 9/10') ?? 'allowed', FIRST, changed)
+    assert.match(reasonOf('n/a for docs, code 9/10') ?? 'allowed', /no reviewer grade/, changed)
+    assert.doesNotMatch(reasonOf('n/a (small change)'), FIRST, changed)
+    assert.equal(reasonOf('9/10 (code; n/a for docs)'), null, `${changed}: the grade first passes`)
+  }
+  const docsOnly = REPORT_WITH('done', 'README.md', 'n/a (docs only; 10/10 links resolve)')
+  assert.equal(decide(gradedHandback([readCall], docsOnly), {}, tempDir()), null, 'work that needs no grade')
+})
+
+// wrong implementation: the REPORT cut at the first fence line in it, so a hand-back with a true grade is refused for having none
+test('a REPORT in a code fence that holds a fenced log keeps the Quality line under the log', () => {
+  const fenced = [
+    '```', '## REPORT · backend · 2026-10-25 10:00', 'Status: done', 'Changed: src/api.mjs', 'Tests: 1 ran', '```text', 'ok 1', '```',
+    'Quality: 9/10 (reviewer)', '```', '',
+  ].join('\n')
+  assert.equal(decide(gradedHandback(REVIEW_FORMS.tool_result(9), fenced), {}, tempDir()), null)
+  assert.match(decide(gradedHandback(REVIEW_FORMS.tool_result(6), fenced), {}, tempDir()) ?? 'allowed', /the reviewer said 6\/10/)
 })
 
 test('a transcript that cannot be read leaves a no-code REPORT through with the unread notice, never a refusal', () => {

@@ -30,9 +30,16 @@ node scripts/gen-agents.mjs --check
 - `harness/` is tooling for maintainers: `harness/baseline/` records what a machine has installed and how long the hooks take there, `harness/run-record/` puts together the record of one benchmark run, and `node --test --test-concurrency=1 harness/*/*.test.mjs` runs their tests, which `npm test` leaves out.
 
 ## Releases
-- A release merges to `main` only with a version bump in `.claude-plugin/plugin.json`, because the marketplace serves `main` unless a user pins a ref.
-- A version-bump check on pull requests to `main` (`scripts/version-gate.mjs`, run in CI) fails when `hooks/`, `agents/`, `brief/`, `skills/` or `scripts/` change without a change to the version in `plugin.json`.
+- A release merges to `main` only with a higher version in `.claude-plugin/plugin.json`, because the marketplace serves `main` unless a user pins a ref.
+- A version check on pull requests to `main` (`scripts/version-gate.mjs`, run in CI) fails when the version in `plugin.json` is not above the base branch's in the order semver gives; the same version passes only when `hooks/`, `agents/`, `brief/`, `skills/` and `scripts/` are unchanged.
 - Tag it `section-team--v<version>` with `claude plugin tag`; earlier tags stay `v0.x.y`.
+- Publish a GitHub release for every tag, with the full notes: the changelog sends readers there.
+- To roll a bad release back:
+  1. Revert its changes on `main` with a pull request.
+  2. In the same pull request give `main` a higher version than the bad one, never the old number.
+  3. Merge it, then tag it and publish its GitHub release like any other.
+  4. Users get it with `claude plugin update section-team@section-team`.
+  5. Until then a user can pin the last good version: `#section-team--v<last good version>` in the README's pin command.
 
 ## Rules
 - Write the failing test first for any change in behaviour, then make it pass.

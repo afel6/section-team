@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from 'node:fs'
 // results arrive mid-job and never start one.
 const isToolResultOnly = content => Array.isArray(content) && content.every(part => part == null || part.type === 'tool_result')
 const isHarnessRow = row => row.isMeta === true || row.isCompactSummary === true || row.origin?.kind === 'task-notification'
-const startsJob = row => row?.type === 'user' && (row.origin?.kind === 'coordinator' || (!isHarnessRow(row) && !isToolResultOnly(row.message?.content)))
+export const startsJob = row => row?.type === 'user' && (row.origin?.kind === 'coordinator' || (!isHarnessRow(row) && !isToolResultOnly(row.message?.content)))
 // The text of a row's message content: its text parts, one per line, or the content itself when it is a string.
 export const textOf = content => (Array.isArray(content) ? content.filter(part => part?.type === 'text').map(part => part.text).join('\n') : String(content ?? ''))
 

@@ -537,6 +537,25 @@ test('scripts/card.mjs make saves the card and prints its JOB CARD text; base_tr
   assert.match(usage.stderr, /^usage: /)
 })
 
+// wrong implementation: the error code alone, so nobody sees which file was looked for; the folder the command was given named as the project, not the main
+// checkout that its plans lie in; or the default place told when the setting names another
+test('a plan file that is not there is told by its path in the project and by the folder taken as the project', () => {
+  const [dir, home] = [project(), tempDir()]
+  const worktree = join(tempDir(), 'linked')
+  gitIn(dir)('worktree', 'add', '-q', '--detach', worktree)
+  rmSync(join(dir, '.team'), { recursive: true })
+  const told = path => `card: plan_unreadable: the plan file of ${JOB} could not be read (ENOENT): looked for ${path} in the project folder ${dir}\n`
+  for (const [what, from, env, path] of [
+    ['a linked worktree', worktree, {}, `.team/plans/${JOB}.md`],
+    ['a setting of its own', dir, { SECTION_TEAM_PLAN_FILE: 'docs/plan-{job}.md' }, `docs/plan-${JOB}.md`],
+  ]) {
+    const { status, stdout, stderr } = cli(from, home, env)
+    assert.deepEqual([status, stdout, stderr], [1, '', told(path)], what)
+  }
+  const outside = cli(dir, home, { SECTION_TEAM_PLAN_FILE: '../plan.md' })
+  assert.equal(outside.stderr, `card: plan_unreadable: the plan file of ${JOB} could not be read (plan-path-outside-project)\n`)
+})
+
 // wrong implementation: the whole checkout hashed, so in a project that does not ignore .team/ each packet built changes the base tree
 test('the packets under .team/tmp/ are not in the base tree, and do not make the checkout dirty', () => {
   const dir = project('')

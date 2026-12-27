@@ -11,9 +11,9 @@ import { readRecord } from '../hooks/lib/mode-record.mjs'
 import { decisionOf } from './decision.mjs'
 import { hangingGit } from './hanging-git.mjs'
 
-// Session start and the pre-tool hook have 10 s, and ask git several questions in a row: all of them together, and every other process they wait for,
-// get the time of one clock (deadline.mjs), so a git that does not answer costs an answer and never the hook. What the two then say is judged here:
-// session start still gives its brief, and a hand-back is still judged.
+// Session start, the pre-tool hook and the stop hook have 10 s, and ask git several questions in a row: all of them together, and every other process
+// they wait for, get the time of one clock (deadline.mjs), so a git that does not answer costs an answer and never the hook. What they then say is judged
+// here: session start still gives its brief, and a hand-back is still judged, on its call or at the stop.
 
 const { CLAUDE_PROJECT_DIR: _project, CLAUDE_CODE_EXECPATH: _cli, SECTION_TEAM_PLAN_FILE: _plan, SECTION_TEAM_MEMORY_LIMIT_MB: _limit, ...HOOK_ENV } = process.env
 const SESSION = 'sid-clock'
@@ -93,6 +93,20 @@ test('with a git that never answers, a hand-back with no grade is still refused,
   const result = run('pre-tool-use', callOf(dir, 'SubagentHandback', { message: UNGRADED }), home, hung.env)
   const { permissionDecision, permissionDecisionReason: reason } = outputOf(result).hookSpecificOutput
   assert.equal(permissionDecision, 'deny')
+  assert.match(reason, /lists changed code but no reviewer grade.*Pass: overall at least 9\b/)
+  assertWithinBudget(hung)
+})
+
+// wrong implementation: no clock, so each question to git runs to its own 5 s cap and the hook is killed before it answers. That the closing text is judged
+// before anything is saved is held by 'a stop that is sent back leaves no trace' in stop-handback.test.mjs.
+test('with a git that never answers, a stop with no grade is still sent back, by the stricter gate the mode file asks for', { timeout: 5 * MINUTE_MS }, () => {
+  const [dir, home] = [repo(), tempDir()]
+  const hung = hangingGit(tempDir(), HOOK_ENV)
+  hung.warm()
+  const { tool_name: _tool, tool_input: _input, ...where } = callOf(dir)
+  const stop = { ...where, hook_event_name: 'SubagentStop', permission_mode: 'default', stop_hook_active: false, last_assistant_message: UNGRADED }
+  const { decision, reason } = outputOf(run('subagent-stop', stop, home, hung.env))
+  assert.equal(decision, 'block')
   assert.match(reason, /lists changed code but no reviewer grade.*Pass: overall at least 9\b/)
   assertWithinBudget(hung)
 })

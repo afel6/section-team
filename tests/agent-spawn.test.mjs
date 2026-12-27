@@ -486,7 +486,7 @@ function stopLater(where, home, agent_id, agent_type) {
     child.stdout.on('data', chunk => { stdout += chunk })
     child.on('error', reject)
     child.on('close', status => resolve({ status, stdout }))
-    child.stdin.end(JSON.stringify({ ...where, hook_event_name: 'SubagentStop', agent_id, agent_type, stop_hook_active: false }))
+    child.stdin.end(JSON.stringify({ ...where, hook_event_name: 'SubagentStop', permission_mode: 'auto', agent_id, agent_type, stop_hook_active: false }))
   })
 }
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))

@@ -31,8 +31,10 @@ export const hookEnv = home => ({ ...process.env, HOME: home, USERPROFILE: home 
 export const inputOf = input => (typeof input === 'string' ? input : JSON.stringify(input))
 export const runHook = (input, home, { args = [FAIL_CLOSED], node = [], env = {} } = {}) =>
   spawnSync(process.execPath, [...node, SCRIPT, ...args], { input: inputOf(input), encoding: 'utf8', env: { ...hookEnv(home), ...env } })
+// A stop in auto mode, where the hand-back was judged on its call.
 export const stopOf = (where, home, agent_id, agent_type) => spawnSync(process.execPath, [STOP_SCRIPT], {
-  input: JSON.stringify({ ...where, hook_event_name: 'SubagentStop', agent_id, agent_type, stop_hook_active: false }), encoding: 'utf8', env: hookEnv(home),
+  input: JSON.stringify({ ...where, hook_event_name: 'SubagentStop', permission_mode: 'auto', agent_id, agent_type, stop_hook_active: false }),
+  encoding: 'utf8', env: hookEnv(home),
 })
 
 // The event fields of a session laid out by writeSession (session-layout.mjs) in a new temp folder.

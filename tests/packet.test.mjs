@@ -1,9 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import fs, { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import fs, {
+  appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync,
+} from 'node:fs'
 import { syncBuiltinESMExports } from 'node:module'
-import { delimiter, join } from 'node:path'
+import { delimiter, join, resolve } from 'node:path'
 import { makeCard, saveMade, shortId } from '../hooks/lib/card.mjs'
 import { canonicalJson, rawDigest, recordDigest, treeId, verifyRecord } from '../hooks/lib/digest.mjs'
 import { EXCLUDE, PATHSPECS, buildPacket, emptyTree, handback, parseTreeDiff, treeDiffArgs } from '../hooks/lib/packet.mjs'
@@ -472,6 +474,28 @@ test('a Git that ships no tar leaves the packet to the tar on PATH', () => withT
   assert.deepEqual([packetFiles(packetDir), labels], [['a.txt'], []])
 }))
 
+// wrong implementation: a base picked for the user (HEAD's parent), so an ordinary build changes; the build refused; the line on stdout, where it breaks the
+// JSON; or the line whenever no base is given, or with a base that was
+test('a build with no base says in one line that there is nothing to review when the checkout is as HEAD has it, and stays a success', () => withTemp(root => {
+  const { dir, git } = newRepo(root, false)
+  write(dir, 'a.txt', 'a\n')
+  const built = (...args) => {
+    const { status, stdout, stderr } = cli(['build', dir, '--job', JOB, ...args])
+    assert.equal(status, 0, stderr)
+    return { stderr, base: JSON.parse(readFileSync(JSON.parse(stdout).manifest, 'utf8')).base_tree }
+  }
+  assert.deepEqual(built(), { stderr: '', base: null }, 'no commit yet')
+  commitAll(git)
+  const before = `git-tree:${git('rev-parse', 'HEAD^{tree}')}`
+  write(dir, 'a.txt', 'b\n')
+  assert.deepEqual(built(), { stderr: '', base: null }, 'work that is not committed')
+  commitAll(git)
+  const { stderr, base } = built()
+  assert.match(stderr, /^packet: [^\n]*nothing to review[^\n]*--base-tree git-tree:<hex> and no --card[^\n]*\n$/, 'a card goes with no --base-tree')
+  assert.equal(base, null)
+  assert.deepEqual(built('--base-tree', before), { stderr: '', base: before }, 'with the base the line asks for')
+}))
+
 // Makes each [target, name, type] a symlink in dir, or skips the test and gives false where a process may make none. tar unpacks a packet in the order of
 // the names, and on Windows a link made before its target is no folder link, so a link's name here sorts after its target's.
 const madeLinks = (t, dir, links) => {
@@ -485,15 +509,82 @@ const madeLinks = (t, dir, links) => {
   }
 }
 
-test('a file symlink, a directory symlink and a dangling symlink are checked by their target text and get no label', t => withTemp(root => {
+// Whether Node can read the link at file. On Windows the tar of Git writes a link in another form when its target is not there, and Node with libuv below
+// 1.52 gives EINVAL for that form.
+const canRead = file => {
+  try {
+    readlinkSync(file)
+    return true
+  } catch (err) {
+    if (err.code !== 'EINVAL') throw err
+    return false
+  }
+}
+
+test('a file, a directory and a dangling symlink are checked by their target text and get no label where Node can read them', t => withTemp(root => {
   const { dir } = newRepo(root, false)
   write(dir, 'target.txt', 't\n')
   write(dir, 'sub/in.txt', 'i\n')
   if (!madeLinks(t, dir, [['target.txt', 'z-file', 'file'], ['sub', 'z-folder', 'dir'], ['nowhere', 'z-dangling', 'file']])) return
   const { manifest, labels, dir: packetDir } = buildPacket(dir, { job: JOB })
   assert.deepEqual(manifest.files.filter(file => file.mode === '120000').map(file => file.path).sort(), ['z-dangling', 'z-file', 'z-folder'])
-  assert.deepEqual(labels, [])
+  assert.deepEqual(labels, canRead(join(packetDir, 'z-dangling')) ? [] : [{ label: 'packet_bytes_mismatch', path: 'z-dangling' }])
   assert.deepEqual(packetFiles(packetDir), ['sub/in.txt', 'target.txt', 'z-dangling', 'z-file', 'z-folder'])
+}))
+
+// Node's arguments for a script in which fs.readlinkSync fails with code for each link whose name starts with z-odd.
+const oddLinks = code => ['--import', `data:text/javascript,${encodeURIComponent([
+  "import fs from 'node:fs'",
+  "import { syncBuiltinESMExports } from 'node:module'",
+  'const read = fs.readlinkSync',
+  'fs.readlinkSync = (path, options) => {',
+  `  if (/z-odd-[a-z]+$/.test(String(path))) throw Object.assign(new Error('x'), { code: '${code}', syscall: 'readlink' })`,
+  '  return read(path, options)',
+  '}',
+  'syncBuiltinESMExports()',
+].join('\n'))}`]
+
+// wrong implementation: the build ended by one link that Node cannot read; that link read as a file, so what lies behind it counts in the size and a folder
+// behind it ends the build; no label for it; or every error on a link taken for this one, so a disk that fails gives a packet
+test('a link that Node cannot read gets a label and is not followed, and any other error on a link ends the build', t => withTemp(root => {
+  const { dir } = newRepo(root, false)
+  write(dir, 'a.txt', 'a\n')
+  write(root, 'outside/hidden-name.txt', 'h'.repeat(4000))
+  const outside = join(root, 'outside')
+  const odd = [[join(outside, 'hidden-name.txt'), 'z-odd-file', 'file'], [outside, 'z-odd-folder', 'dir'], ['nowhere', 'z-odd-none', 'file']]
+  if (!madeLinks(t, dir, [['a.txt', 'z-good', 'file'], ...odd])) return
+  const { status, stdout, stderr } = cli(['build', dir, '--job', JOB], { node: oddLinks('EINVAL') })
+  assert.deepEqual([status, stderr], [0, ''])
+  const { dir: packetDir, manifest, labels } = JSON.parse(stdout)
+  assert.deepEqual(labels, odd.map(([, path]) => ({ label: 'packet_bytes_mismatch', path })))
+  assert.equal(JSON.parse(readFileSync(manifest, 'utf8')).size.tokens_est, 1, 'the bytes of a.txt and the target text of z-good, divided by 4')
+  assert.deepEqual(packetFiles(packetDir), ['a.txt', 'z-good', ...odd.map(([, path]) => path)])
+  const failed = cli(['build', dir, '--job', JOB], { node: oddLinks('EIO') })
+  assert.deepEqual([failed.status, failed.stdout, onlyGap(dir).code], [1, '', 'EIO'])
+  assert.equal(existsSync(join(packetDir, '..')), false, 'a build that fails removes what it wrote')
+}))
+
+// wrong implementation: the target as Windows gives it held against the blob, so a target with a slash gets a label; each backslash taken for a slash, so a
+// target that git stored with a backslash gets one; or no target checked on Windows, so one that tar changed gets none
+test('a link is checked against the target git stored, however Windows writes it: only a changed or unreadable one gets a label', t => withTemp(root => {
+  const { dir, git } = newRepo(root, false)
+  if (!madeLinks(t, root, [['repo', 'may-link', 'dir']])) return
+  write(dir, 'sub/deep/in.txt', 'i\n')
+  const targets = {
+    'z-file': 'sub/deep/in.txt', 'z-folder': 'sub/deep', 'z-folder-slash': 'sub/deep/', 'z-dot': './sub/deep/in.txt', 'z-up': 'sub/deep/../deep/in.txt',
+    'z-dangling': 'no/where.txt', 'z-backslash': 'sub\\deep\\in.txt', 'z-absolute': `${root.replaceAll('\\', '/')}/repo`, 'z-changed': '/etc/hosts',
+  }
+  git('config', 'core.symlinks', 'false') // a link is a file with its target as text, so git stores each target just as it stands here
+  for (const [name, target] of Object.entries(targets)) {
+    write(dir, name, target)
+    git('update-index', '--add', '--cacheinfo', `120000,${git('hash-object', '-w', '--no-filters', name)},${name}`)
+  }
+  const { labels, manifest, dir: packetDir } = buildPacket(dir, { job: JOB })
+  assert.deepEqual(manifest.files.filter(file => file.mode === '120000').map(file => file.path).sort(), Object.keys(targets).sort())
+  // The tar of Git for Windows makes /etc/hosts a path in Git's own folder; any other tar keeps it.
+  const isChanged = name => name === 'z-changed' && resolve(packetDir, readlinkSync(join(packetDir, name))) !== resolve(packetDir, targets[name])
+  const labelled = Object.keys(targets).sort().filter(name => !canRead(join(packetDir, name)) || isChanged(name))
+  assert.deepEqual(labels, labelled.map(path => ({ label: 'packet_bytes_mismatch', path })))
 }))
 
 // wrong implementation: the packet listed through its links, so two links to a folder above them double the list at each step until the build is killed, and
@@ -700,7 +791,7 @@ test('below a home folder that is a repository a build is outside git; in the ho
   write(home, 'notes/a.txt', 'a\n')
   const { dir: project } = newRepo(home, false, { name: 'project' })
   write(project, 'src/a.txt', 'a\n')
-  const build = dir => cli(['build', dir], { cwd: root, env: { ...process.env, HOME: home, USERPROFILE: home } })
+  const build = dir => cli(['build', dir], { cwd: root, env: { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_PROJECT_DIR: root } })
   const below = build(join(home, 'notes'))
   assert.equal(below.status, 1)
   assert.equal(below.stderr, 'packet: the folder is not inside a git checkout; outside git, start the reviewer without a Packet line\n')

@@ -70,7 +70,8 @@ jobs:
         if: ${{ !cancelled() }}
         run: claude plugin validate --strict ./directory
 
-  # A pull request to main that changes hooks/, agents/, brief/, skills/ or scripts/ must move the plugin.json version off the base branch's.
+  # A pull request to main needs a plugin.json version above the base branch's in the order semver gives;
+  # the same version passes only when hooks/, agents/, brief/, skills/ and scripts/ are unchanged.
   version-bump:
     if: github.event_name == 'pull_request' && github.base_ref == 'main'
     runs-on: ubuntu-latest
@@ -81,5 +82,5 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 26
-      - name: Behaviour changes carry a version bump
+      - name: Version above the base branch's, or the same with nothing shipped changed
         run: node scripts/version-gate.mjs origin/${{ github.base_ref }}

@@ -910,7 +910,7 @@ console.log(JSON.stringify({ before, after: projectRoot(process.argv[1]), max, m
 // wrong implementation: a second copy of errorCode in a hook module (it drifts), or a helper that lets a message or a path through
 test('one shared errorCode names an error by its code or name, never by its message', () => {
   assert.deepEqual([errorCode({ code: 'EACCES' }), errorCode(new TypeError('boom')), errorCode({ code: 'C:/secret/path' }), errorCode({ message: 'x' }), errorCode(null)], ['EACCES', 'TypeError', 'unknown', 'unknown', 'unknown'])
-  for (const file of ['../hooks/lib/handback-diff.mjs', '../hooks/pre-tool-use.mjs']) {
+  for (const file of ['../hooks/lib/handback-diff.mjs', '../hooks/lib/handback-gate.mjs']) {
     const text = readFileSync(new URL(file, import.meta.url), 'utf8')
     assert.match(text, /import \{[^}]*\berrorCode\b[^}]*\} from '[^']*gaps\.mjs'/, file)
     assert.doesNotMatch(text, /(?:const|function) errorCode\b/, file)

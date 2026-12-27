@@ -1,4 +1,4 @@
-// The slice a hand-back is about: one rule for the hand-back schema check (pre-tool-use.mjs) and the hand-back record (handback-diff.mjs).
+// The slice a hand-back is about: one rule for the hand-back schema check (handback-gate.mjs) and the hand-back record (handback-diff.mjs).
 import { parseId } from './digest.mjs'
 import { subagentBase } from './head-context.mjs'
 import { namesSlice, sliceIdIn } from './plan-file.mjs'

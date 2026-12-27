@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 const source = file => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')
 const importsFrom = (file, name, from) => new RegExp(`import \\{[^}]*\\b${name}\\b[^}]*\\} from '[^']*/${from}'`).test(source(file))
 
+const HANDBACK_HOOKS = ['hooks/pre-tool-use.mjs', 'hooks/subagent-stop.mjs']
 const SHARED = [
   // The nearest folder with a .git entry, by one path of a folder and by both, and what is said where git refuses the checkout there.
   { name: 'checkoutAbove', home: 'hooks/lib/packet.mjs', users: ['hooks/lib/handback-diff.mjs'], copy: /\bdirname\(/ },
@@ -22,6 +23,10 @@ const SHARED = [
   { name: 'citationIn', home: 'hooks/lib/packet.mjs', users: ['hooks/lib/citation.mjs', 'hooks/lib/grade.mjs'], copy: /'Packet:|\^Packet: / },
   // The rows of a transcript, and how many were left out.
   { name: 'readRows', home: 'hooks/lib/transcript.mjs', users: ['hooks/lib/grade.mjs'], copy: /readFileSync|JSON\.parse/ },
+  // What a builder's hand-back is judged by: the gate, the requirement check and the refusal when the gate breaks.
+  { name: 'handbackGate', home: 'hooks/lib/handback-gate.mjs', users: HANDBACK_HOOKS, copy: /function (?:handbackGate|gateReasons)\b|\bgradeCheck\b/ },
+  { name: 'handbackSchema', home: 'hooks/lib/handback-gate.mjs', users: HANDBACK_HOOKS, copy: /function handbackSchema\b|\bwriteGap\b/ },
+  { name: 'brokenGateReason', home: 'hooks/lib/handback-gate.mjs', users: HANDBACK_HOOKS, copy: /\buncheckedReason\b/ },
   // Git's id of the empty tree.
   { name: 'emptyTree', home: 'hooks/lib/packet.mjs', users: ['kit/lib/judge.mjs'], copy: /emptyTree =|tree 0\\0|mktree|hash-object/ },
 ]
