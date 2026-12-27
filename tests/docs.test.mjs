@@ -622,7 +622,7 @@ test('the README names the two rules on every Agent call and links to them', () 
   for (const rule of ['- **One per type:**', '- **Reviewer packet:**']) assert.notEqual(lineFrom(sections, rule), '', rule)
 })
 
-const unreleased = () => section(read('CHANGELOG.md').replace('**Unreleased**', '\n## Unreleased\n'), 'Unreleased')
+const release065 = () => section(read('CHANGELOG.md'), '0.6.5 (2026-12-27)')
 
 // wrong implementation: a doc that names only what a packet leaves out, so a reader takes those files for ungraded; one that still says the reviewer never
 // sees them, or leaves a deletion ungraded; one that has an ignored file pinned by the packet; or a change made in one doc and not in the others
@@ -636,7 +636,7 @@ test('the docs say what a packet leaves out, and how the reviewer grades a chang
     'Not graded: anything under `.team/` or `.kit/`, and a nested repository, which needs a packet of its own.',
   ], 'how-it-works')
   const kit = read('kit/README.md')
-  const changes = unreleased()
+  const changes = release065()
   for (const [doc, text] of Object.entries({ 'how-it-works': howLine, 'kit/README.md': kit, CHANGELOG: changes })) {
     const missing = [
       /`git show <tree>:<path>`[^\n]*\bgrade/, /`export-ignore`/, /`git diff <base> <tree> -- <path>`/, /git ignores[^\n]*\bin the checkout\b/,
@@ -654,7 +654,7 @@ test('the docs say what a packet leaves out, and how the reviewer grades a chang
 test('the changelog tells where a reviewer needs no Packet line in the words of how-it-works, the home folder rule included', () => {
   const rule = "passes only where neither the call's working folder nor the project folder lies in a checkout (a `.git` entry in it or above it)"
   const home = "below the home folder whose only repository is the home folder's own counts as outside git"
-  for (const [doc, text] of Object.entries({ 'how-it-works': howSection('Sections'), CHANGELOG: unreleased() })) assertIncludes(text, [rule, home], doc)
+  for (const [doc, text] of Object.entries({ 'how-it-works': howSection('Sections'), CHANGELOG: release065() })) assertIncludes(text, [rule, home], doc)
   assert.match(read('kit/README.md'), /\/run\.mjs" start[^\n]*refuses a folder below your home folder whose only repository is the home folder's own/)
 })
 
@@ -662,7 +662,7 @@ test('the changelog tells where a reviewer needs no Packet line in the words of 
 test('the docs give the line that starts a reviewer where no packet can be built, what the record behind it must be, and what such a review counts for', () => {
   const how = lineFrom(howSection('Sections'), '- **No packet:**')
   const line = '`Packet: none <record file> jcs-sha256:<hex>`'
-  for (const [doc, text] of Object.entries({ 'how-it-works': how, CHANGELOG: unreleased() })) {
+  for (const [doc, text] of Object.entries({ 'how-it-works': how, CHANGELOG: release065() })) {
     assertIncludes(text, [line, '`.team/gaps/packet/` of the checkout it was run for', 'at most 30 minutes old'], doc)
   }
   assert.ok(read('hooks/lib/citation.mjs').includes('GAP_MAX_AGE_MS = 30 * 60_000'), 'the age the entry takes')
@@ -693,7 +693,7 @@ test('the docs name the one packet command to allow, with no wildcard, and say h
 // wrong implementation: packets told to stay out of git in every checkout, though a build writes no .gitignore through a link, so `git add -A` takes them in
 test('the docs say that a build hides its packets from git, unless .team/ or .team/tmp/ is a link', () => {
   const how = lineFrom(howSection('Sections'), '- **Packet builds:**')
-  for (const [doc, text] of Object.entries({ 'how-it-works': how, 'kit/README.md': read('kit/README.md'), CHANGELOG: unreleased() })) {
+  for (const [doc, text] of Object.entries({ 'how-it-works': how, 'kit/README.md': read('kit/README.md'), CHANGELOG: release065() })) {
     assert.match(text, /\bunless `\.team\/` or `\.team\/tmp\/` is a link[^\n.]*, (?:a|the) build (?:also )?puts a `\.gitignore`/i, doc)
   }
 })
@@ -701,7 +701,7 @@ test('the docs say that a build hides its packets from git, unless .team/ or .te
 // wrong implementation: the record or the gate told as it was with one review, so a second repository's failing grade looks allowed
 test('the docs say that a hand-back stands on the newest review of each checkout, and what the record holds of each', () => {
   const gate = lineFrom(howSection('Sections'), '- **Clean-code gate:**')
-  for (const [doc, text] of Object.entries({ 'how-it-works': gate, CHANGELOG: unreleased() })) {
+  for (const [doc, text] of Object.entries({ 'how-it-works': gate, CHANGELOG: release065() })) {
     assertIncludes(text, ['`{ checkout, packet, tree, changed_after }`', 'the newest review of each checkout', 'the lowest of their grades'], doc)
   }
 })
@@ -717,7 +717,7 @@ test('the docs name each way a grade can still get past the check, with no count
     assertIncludes(text, [open], doc)
     assert.doesNotMatch(text, /\b(?:two|three|four|five) things stay open/i, doc)
   }
-  assertIncludes(unreleased(), ['Only the last REPORT block of a hand-back is read', '`## Report notes`'], 'CHANGELOG')
+  assertIncludes(release065(), ['Only the last REPORT block of a hand-back is read', '`## Report notes`'], 'CHANGELOG')
 })
 
 // wrong implementation: a page left at a check that reads only a REPORT with code, or that lets a grade through when it cannot read the transcript
@@ -768,7 +768,7 @@ test('the docs name the saved file that ends with a Plugin: line, the hook that 
 // wrong implementation: the docs left at the hour of silence alone, so a user who resumes a session waits for nothing, or restarts for a head that /clear ends
 test('the docs say what ends a section, what a second start is told, and what to do when no reservation can be kept', () => {
   const how = lineFrom(howSection('Sections'), '- **One per type:**')
-  for (const [doc, text] of Object.entries({ 'how-it-works': how, CHANGELOG: unreleased() })) {
+  for (const [doc, text] of Object.entries({ 'how-it-works': how, CHANGELOG: release065() })) {
     assertIncludes(text, ['since the session was last started or resumed', 'in how many seconds to try again if that start did not go through'], doc)
     assert.match(text, /`\/clear` (?:or|and) a compaction/, doc)
     assert.match(text, /heads\/`[^\n]*cannot be written[^\n]*\bfolder[^\n]*\berror\b/, doc)
@@ -793,7 +793,7 @@ test('no doc keeps a sentence on packets, reviews or records that the code no lo
     const text = read(path)
     assert.deepEqual(old.filter(sentence => text.includes(sentence)), [], path)
   }
-  for (const [doc, text] of Object.entries({ 'how-it-works': howSection('Reports, notes and long messages'), CHANGELOG: unreleased() })) {
+  for (const [doc, text] of Object.entries({ 'how-it-works': howSection('Reports, notes and long messages'), CHANGELOG: release065() })) {
     assert.match(text, /keep-in-git`[^\n]*`\.team\/records\/`[^\n]*`\.team\/gaps\/`/, doc)
   }
 })
@@ -868,11 +868,11 @@ test('the docs say the status file redacts recognised secrets in the request it 
 const DIRECT_TIER = '**Balanced direct tier (reverted: missed bar Q1)**'
 const AFTER_RC1 = '**Changed after the measured commit v0.6.0-rc.1**'
 const AFTER_RC1_COMMITS = ['fe9900c', '9e76662', '7dd5bf3', '54e50c3', 'ee3f36a', 'c6e65fd', '9cd74e7', '28fe0a9', 'f0a0efc', '486f01d']
-test('the changelog\'s 0.6.0 section follows 0.6.4, 0.6.3, 0.6.2 and 0.6.1, grouped: the reverted direct tier first, the commits after rc.1 last', () => {
+test('the changelog\'s 0.6.0 section follows 0.6.5, 0.6.4, 0.6.3, 0.6.2 and 0.6.1, grouped: the reverted direct tier first, the commits after rc.1 last', () => {
   const log = read('CHANGELOG.md')
   const headings = log.split('\n').filter(line => line.startsWith('## '))
-  assert.deepEqual(headings.slice(0, 6), ['## 0.6.4 (2026-12-16)', '## 0.6.3 (2026-12-15)', '## 0.6.2 (2026-12-14)', '## 0.6.1 (2026-12-14)', '## 0.6.0 (2026-12-14)', '## 0.5.1 (2026-11-22)'])
-  const next = log.split(`\n${headings[4]}\n`)[1].split('\n## ')[0]
+  assert.deepEqual(headings.slice(0, 7), ['## 0.6.5 (2026-12-27)', '## 0.6.4 (2026-12-16)', '## 0.6.3 (2026-12-15)', '## 0.6.2 (2026-12-14)', '## 0.6.1 (2026-12-14)', '## 0.6.0 (2026-12-14)', '## 0.5.1 (2026-11-22)'])
+  const next = log.split(`\n${headings[5]}\n`)[1].split('\n## ')[0]
   for (const group of ['Safety and trust', 'Behaviour', 'Board', 'Install and updates', 'Benchmark']) assert.ok(next.includes(`\n**${group}**\n`), group)
   assert.ok(!next.includes('(pending'), 'no placeholder left')
   const order = [DIRECT_TIER, '\n**Safety and trust**\n', 'tests-first rule in the project', AFTER_RC1].map(needle => next.indexOf(needle))

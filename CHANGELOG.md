@@ -2,7 +2,7 @@
 
 Each release's full notes are on the [GitHub releases page](https://github.com/afel6/section-team/releases).
 
-**Unreleased**
+## 0.6.5 (2026-12-27)
 
 - `bench/` left the package: the benchmark harness, its tasks, hidden tests and raw data stay at commit [`495874d`](https://github.com/afel6/section-team/tree/495874dbe1999e1d786e4850f66a5aad5241729a/bench). Past benchmark numbers count as tuning-grade, and the current hidden test sets are retired.
 - `harness/` is new tooling for maintainers (a baseline record of a machine, and the record of one benchmark run); `node --test --test-concurrency=1 harness/*/*.test.mjs` runs its tests, which `npm test` leaves out.
